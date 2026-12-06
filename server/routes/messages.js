@@ -243,7 +243,7 @@ router.post('/', startLimit, (req, res) => {
 
   if (!otherId || otherId === me) return res.status(400).json({ error: 'Choose who to message' })
 
-  const other = db.prepare('SELECT id, disabled FROM users WHERE id = ?').get(otherId)
+  const other = db.prepare('SELECT id, disabled, companion_visible FROM users WHERE id = ?').get(otherId)
   if (!other || other.disabled) return res.status(404).json({ error: 'This person is not available' })
 
   const trip = tripId ? db.prepare('SELECT id, guide_id FROM trips WHERE id = ?').get(tripId) : null
@@ -266,6 +266,10 @@ router.post('/', startLimit, (req, res) => {
     travelerId = otherId
     guideId = me
   } else if (trip?.guide_id === otherId || blog?.author_id === otherId) {
+    travelerId = me
+    guideId = otherId
+  } else if (!trip && !blog && other.companion_visible) {
+    // They switched on "Show me in travel companion search", which invites a hello.
     travelerId = me
     guideId = otherId
   } else {

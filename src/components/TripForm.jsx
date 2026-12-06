@@ -8,6 +8,7 @@ import {
 import { useBackLayer } from '../hooks/useBackLayer.js'
 import { CloseIcon, ImageIcon, PlusIcon } from './icons.jsx'
 import { TripCover } from './TripDetail.jsx'
+import { showToast } from './Toaster.jsx'
 import {
   addDays,
   daysBetween,
@@ -21,6 +22,39 @@ import {
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP']
 const MAX_COVER_BYTES = 10 * 1024 * 1024
 
+/** Where an unfinished new trip is kept on this device, so closing the form loses nothing. */
+function draftKey(user) {
+  return `ogod_trip_draft_${user.id}`
+}
+
+function loadDraft(user) {
+  try {
+    const raw = localStorage.getItem(draftKey(user))
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+function clearDraft(user) {
+  try {
+    localStorage.removeItem(draftKey(user))
+  } catch {
+    // Storage can be blocked; there is simply no draft to clear.
+  }
+}
+
+function withoutContact(form) {
+  if (!form) return {}
+  const { upi: _upi, phone: _phone, ...rest } = form
+  return rest
+}
+
+function tripDays(trip) {
+  if (trip?.startDate && trip?.endDate) return daysBetween(trip.startDate, trip.endDate) + 1
+  return trip?.durationDays ?? 1
+}
+
 function initialState(trip, user) {
   return {
     title: trip?.title ?? '',
@@ -33,7 +67,7 @@ function initialState(trip, user) {
     currency: trip?.currency ?? 'INR',
     difficulty: trip?.difficulty ?? '',
     startDate: trip?.startDate ?? '',
-    endDate: trip?.endDate ?? '',
+    days: tripDays(trip),
     bookingDeadline: trip?.bookingDeadline ?? '',
     included: (trip?.included ?? []).join('\n'),
     excluded: (trip?.excluded ?? []).join('\n'),
@@ -50,30 +84,124 @@ function toLines(value) {
     .filter(Boolean)
 }
 
+/** "Adventure in Rishikesh": used when the trip name is left blank. */
+function suggestedTitle(destination, category) {
+  const city = destination.split(',')[0].trim()
+  if (!city) return ''
+  return category ? `${category} in ${city}` : `Trip to ${city}`
+}
+
+/** Anything filled in beyond the basics, so editing such a trip opens with the details showing. */
+function hasDetails(trip) {
+  return Boolean(
+    trip &&
+      (trip.description ||
+        trip.meetingPoint ||
+        trip.itinerary?.length ||
+        trip.highlights?.length ||
+        trip.included?.length ||
+        trip.excluded?.length ||
+        trip.languages?.length ||
+        trip.difficulty ||
+        trip.bookingDeadline),
+  )
+}
+
+function Stepper({ value, onChange, min = 1, max = 99, label, unit }) {
+  const number = Number(value) || min
+  return (
+    <div className="stepper" role="group" aria-label={label}>
+      <button
+        type="button"
+        className="stepper-btn"
+        onClick={() => onChange(Math.max(min, number - 1))}
+        disabled={number <= min}
+        aria-label={`Fewer ${unit}`}
+      >
+        −
+      </button>
+      <span className="stepper-value">
+        {number} <span className="stepper-unit">{number === 1 ? unit.replace(/s$/, '') : unit}</span>
+      </span>
+      <button
+        type="button"
+        className="stepper-btn"
+        onClick={() => onChange(Math.min(max, number + 1))}
+        disabled={number >= max}
+        aria-label={`More ${unit}`}
+      >
+        +
+      </button>
+    </div>
+  )
+}
+
 /**
- * Doc §5 step 1: the full trip listing. Whoever creates it is the guide on it, and
- * gives what that takes here rather than in a separate step: a phone number if the
- * account has none, and on a paid trip the UPI ID travellers pay. `free` starts a new
- * trip as "just come along": no price and no payment, which is what a price of 0 means.
+ * Posting a trip. The basics (where, what kind, when, how long, price, seats)
+ * take about 30 seconds; everything else is optional, behind "Add more details",
+ * and can be added later by editing. Whoever creates it is the guide on it, and
+ * gives a phone number if the account has none, and on a paid trip the UPI ID
+ * travellers pay. `free` starts as "just come along", which is a price of 0.
  */
 export default function TripForm({ trip, free: startFree = false, user, onUserChange, onClose, onSaved }) {
   const editing = Boolean(trip)
-  const [form, setForm] = useState(() => initialState(trip, user))
-  const [free, setFree] = useState(trip ? !trip.pricePerPerson : startFree)
+  // A new trip picks up where an unfinished one on this device left off.
+  const [draft] = useState(() => (editing ? null : loadDraft(user)))
+  const [form, setForm] = useState(() => ({ ...initialState(trip, user), ...withoutContact(draft?.form) }))
+  const [free, setFree] = useState(draft ? draft.free : trip ? !trip.pricePerPerson : startFree)
   useBackLayer(true, onClose)
-  const [category, setCategory] = useState(trip?.category ?? null)
-  const [languages, setLanguages] = useState(trip?.languages ?? [])
+  const [category, setCategory] = useState(draft?.category ?? trip?.category ?? null)
+  const [languages, setLanguages] = useState(draft?.languages ?? trip?.languages ?? [])
   const [itinerary, setItinerary] = useState(
-    trip?.itinerary?.length ? trip.itinerary.map(({ title, description }) => ({ title, description })) : [],
+    draft?.itinerary ??
+      (trip?.itinerary?.length ? trip.itinerary.map(({ title, description }) => ({ title, description })) : []),
   )
+  const [showMore, setShowMore] = useState(() => hasDetails(trip) || Boolean(draft?.showMore))
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   // `cover` is the saved photo's URL; `coverFile` is a newly picked one, which
   // is only uploaded when the trip is saved.
-  const [cover, setCover] = useState(trip?.coverImage ?? null)
+  const [cover, setCover] = useState(draft?.cover ?? trip?.coverImage ?? null)
   const [coverFile, setCoverFile] = useState(null)
   const previewUrl = useMemo(() => (coverFile ? URL.createObjectURL(coverFile) : null), [coverFile])
   useEffect(() => () => previewUrl && URL.revokeObjectURL(previewUrl), [previewUrl])
+
+  const autoTitle = suggestedTitle(form.destination, category)
+  const endDate = form.startDate ? addDays(form.startDate, Number(form.days || 1) - 1) : ''
+
+  // Keep an unfinished new trip on this device as it's typed.
+  useEffect(() => {
+    if (editing) return undefined
+    const timer = setTimeout(() => {
+      try {
+        const empty = !form.destination.trim() && !form.title.trim() && !category
+        if (empty) localStorage.removeItem(draftKey(user))
+        else {
+          localStorage.setItem(
+            draftKey(user),
+            // Payment details aren't kept in the draft; they come from the profile.
+            JSON.stringify({ form: withoutContact(form), free, category, languages, itinerary, cover, showMore }),
+          )
+        }
+      } catch {
+        // Storage can be full or blocked; the form still works, it just isn't kept.
+      }
+    }, 400)
+    return () => clearTimeout(timer)
+  }, [editing, user, form, free, category, languages, itinerary, cover, showMore])
+
+  function startOver() {
+    clearDraft(user)
+    setForm(initialState(null, user))
+    setFree(startFree)
+    setCategory(null)
+    setLanguages([])
+    setItinerary([])
+    setCover(null)
+    setCoverFile(null)
+    setShowMore(false)
+    setError('')
+  }
 
   function pickCover(e) {
     const picked = e.target.files?.[0]
@@ -89,19 +217,20 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
     setCover(null)
   }
 
-  function handleChange(e) {
-    const { name, value, type, checked } = e.target
+  function setField(name, value) {
     setForm((prev) => {
-      const next = { ...prev, [name]: type === 'checkbox' ? checked : value }
-      // Keep the dates consistent as the start moves: the end can't come before
-      // it, and bookings must close before it.
-      if (name === 'startDate' && value) {
-        if (next.endDate && next.endDate < value) next.endDate = value
-        if (next.bookingDeadline && next.bookingDeadline > value) next.bookingDeadline = addDays(value, -1)
+      const next = { ...prev, [name]: value }
+      // Bookings must close before the trip starts.
+      if (name === 'startDate' && value && next.bookingDeadline && next.bookingDeadline > value) {
+        next.bookingDeadline = addDays(value, -1)
       }
       return next
     })
     setError('')
+  }
+
+  function handleChange(e) {
+    setField(e.target.name, e.target.value)
   }
 
   function toggleLanguage(language) {
@@ -128,12 +257,10 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
   async function save(status) {
     setError('')
 
-    if (!form.title.trim() || !form.destination.trim() || !form.description.trim()) {
-      return setError('Title, destination and description are required')
-    }
-    if (!category) return setError('Select a category')
+    if (!form.destination.trim()) return setError('Where is the trip? Add a destination')
+    if (!category) return setError('Pick what kind of trip it is')
     if (Number(form.maxGroupSize) < Number(form.minGroupSize)) {
-      return setError('Maximum group size must be at least the minimum')
+      return setError('Seats must be at least the minimum group size')
     }
     if (!free && !(Number(form.pricePerPerson) > 0)) {
       return setError('Enter the price per person, or make this a free trip')
@@ -145,8 +272,9 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
       if (!user.phone && !phone) return setError('Add a phone number travellers can reach you on')
     }
 
+    const days = Math.max(1, Number(form.days) || 1)
     const payload = {
-      title: form.title.trim(),
+      title: form.title.trim() || autoTitle,
       destination: form.destination.trim(),
       category,
       description: form.description.trim(),
@@ -155,17 +283,15 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
       minGroupSize: Number(form.minGroupSize),
       maxGroupSize: Number(form.maxGroupSize),
       pricePerPerson: free ? 0 : Number(form.pricePerPerson),
-      currency: form.currency.trim() || 'USD',
+      currency: form.currency.trim() || 'INR',
       difficulty: form.difficulty || null,
       languages,
       included: toLines(form.included),
       excluded: toLines(form.excluded),
       highlights: toLines(form.highlights),
       startDate: form.startDate,
-      endDate: form.endDate,
-      // Duration follows from the dates when both are set.
-      ...(form.startDate &&
-        form.endDate && { durationDays: daysBetween(form.startDate, form.endDate) + 1 }),
+      endDate,
+      durationDays: days,
       bookingDeadline: form.bookingDeadline,
       itinerary: itinerary.filter((day) => day.title.trim()),
     }
@@ -188,6 +314,8 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
       const result = editing
         ? await api.updateTrip(trip.id, payload)
         : await api.createTrip({ ...payload, status })
+      if (!editing) clearDraft(user)
+      showToast(editing ? 'Trip saved' : status === 'draft' ? 'Saved as a draft' : 'Your trip is live')
       onSaved(result.trip)
     } catch (err) {
       setError(err.message)
@@ -213,39 +341,171 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
       </header>
 
       <div className="edit-body">
-        <form className="form" onSubmit={(e) => e.preventDefault()}>
+        <form className="form trip-quick-form" onSubmit={(e) => e.preventDefault()}>
+          {draft && (
+            <p className="form-notice draft-banner">
+              Picked up your unfinished trip.
+              <button type="button" className="link link-button" onClick={startOver}>
+                Start over
+              </button>
+            </p>
+          )}
+          {!editing && !draft && (
+            <p className="field-hint quick-hint">Just the basics — about 30 seconds. You can add more any time.</p>
+          )}
+
+          <div className="segmented" role="group" aria-label="Trip type">
+            {[
+              { value: false, label: 'Paid trip' },
+              { value: true, label: 'Free — come along' },
+            ].map((option) => (
+              <button
+                key={option.label}
+                type="button"
+                className={`segment${free === option.value ? ' segment-active' : ''}`}
+                aria-pressed={free === option.value}
+                onClick={() => {
+                  setFree(option.value)
+                  setError('')
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
+          <label className="field">
+            <span className="field-label">Where to?</span>
+            <input
+              type="text"
+              name="destination"
+              value={form.destination}
+              onChange={handleChange}
+              placeholder="e.g. Rishikesh, Uttarakhand"
+              autoFocus={!editing}
+              enterKeyHint="next"
+              required
+            />
+          </label>
+
           <div className="field">
-            <span className="field-label">Trip type</span>
-            <div className="chip-group">
-              {[
-                { value: false, label: 'Paid trip' },
-                { value: true, label: 'Free — just come along' },
-              ].map((option) => (
+            <span className="field-label">What kind of trip?</span>
+            <div className="chip-group chip-group-compact">
+              {TRIP_CATEGORIES.map(({ label, Icon }) => (
                 <button
-                  key={option.label}
+                  key={label}
                   type="button"
-                  className={`chip${free === option.value ? ' chip-active' : ''}`}
-                  aria-pressed={free === option.value}
+                  className={`chip chip-icon${category === label ? ' chip-active' : ''}`}
+                  aria-pressed={category === label}
                   onClick={() => {
-                    setFree(option.value)
+                    setCategory(label)
                     setError('')
                   }}
                 >
-                  {option.label}
+                  {Icon && <Icon />}
+                  {label}
                 </button>
               ))}
             </div>
-            <span className="field-hint">
-              {free
-                ? 'No fee and no payment. People who join are in straight away, and you can see who’s coming under Applicants.'
-                : 'Travellers pay you directly, and you confirm their seats once you’ve checked the payment.'}
-            </span>
           </div>
 
-          <div className="field">
+          <div className="field-row">
+            <label className="field">
+              <span className="field-label">Starts</span>
+              <input
+                type="date"
+                name="startDate"
+                min={addDays(todayISO(), 1)}
+                value={form.startDate}
+                onChange={handleChange}
+              />
+            </label>
+            <div className="field">
+              <span className="field-label">How long</span>
+              <Stepper
+                label="Trip length"
+                unit="days"
+                value={form.days}
+                max={60}
+                onChange={(value) => setField('days', value)}
+              />
+            </div>
+          </div>
+          {form.startDate && (
+            <p className="field-hint date-summary">
+              {formatDateRange(form.startDate, endDate)}
+              {` · ${tripCountdown({ startDate: form.startDate, endDate })}`}
+            </p>
+          )}
+
+          <div className="field-row">
+            {!free && (
+              <label className="field">
+                <span className="field-label">Price per person ({form.currency})</span>
+                <input
+                  type="number"
+                  name="pricePerPerson"
+                  value={form.pricePerPerson}
+                  onChange={handleChange}
+                  min="1"
+                  step="1"
+                  inputMode="numeric"
+                  placeholder="e.g. 3499"
+                />
+              </label>
+            )}
+            <div className="field">
+              <span className="field-label">Seats</span>
+              <Stepper
+                label="Seats"
+                unit="seats"
+                value={form.maxGroupSize}
+                min={Math.max(1, Number(form.minGroupSize) || 1)}
+                max={99}
+                onChange={(value) => setField('maxGroupSize', value)}
+              />
+            </div>
+          </div>
+
+          <label className="field">
             <span className="field-label">
-              Cover photo <span className="upload-optional">Optional</span>
+              Trip name <span className="upload-optional">Optional</span>
             </span>
+            <input
+              type="text"
+              name="title"
+              value={form.title}
+              onChange={handleChange}
+              placeholder={autoTitle || 'e.g. Sunrise trek to Triund'}
+            />
+            {!form.title.trim() && autoTitle && (
+              <span className="field-hint">Left blank, it’s called “{autoTitle}”.</span>
+            )}
+          </label>
+
+          {!free && (
+            <label className="field">
+              <span className="field-label">Your UPI ID</span>
+              <input
+                name="upi"
+                value={form.upi}
+                onChange={handleChange}
+                placeholder="yourname@okaxis"
+                autoCapitalize="none"
+              />
+              <span className="field-hint">Travellers pay you here, and you approve their seat once it arrives.</span>
+            </label>
+          )}
+
+          {!user.phone && (
+            <label className="field">
+              <span className="field-label">Your phone number</span>
+              <input type="tel" name="phone" value={form.phone} onChange={handleChange} autoComplete="tel" />
+              <span className="field-hint">Asked once. Shown on the tickets of people on your trips.</span>
+            </label>
+          )}
+
+          <div className="field">
             {coverFile || cover ? (
               <div className="media-preview">
                 {coverFile ? (
@@ -264,335 +524,194 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
                 </div>
               </div>
             ) : (
-              <label className="media-picker">
+              <label className="media-picker media-picker-compact">
                 <span className="media-picker-icon">
                   <ImageIcon />
                 </span>
                 <span className="media-picker-text">
                   <strong>Add a cover photo</strong>
-                  <span>
-                    JPG, PNG or WEBP · up to 10 MB.{' '}
-                    {category ? `Without one, the ${category} photo is used.` : 'Without one, the category photo is used.'}
-                  </span>
+                  <span>Optional. {category ? `Without one, the ${category} photo is used.` : 'Without one, a category photo is used.'}</span>
                 </span>
                 <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pickCover} />
               </label>
             )}
           </div>
 
-          <label className="field">
-            <span className="field-label">Trip title</span>
-            <input
-              type="text"
-              name="title"
-              value={form.title}
-              onChange={handleChange}
-              placeholder="e.g. Sunrise trek to Triund"
-              required
-            />
-          </label>
+          <button
+            type="button"
+            className="more-toggle"
+            aria-expanded={showMore}
+            onClick={() => setShowMore((open) => !open)}
+          >
+            <span>{showMore ? 'Hide extra details' : 'Add more details'}</span>
+            <span className="more-toggle-hint">
+              {showMore ? '' : 'Description, itinerary, meeting point, what’s included…'}
+            </span>
+          </button>
 
-          <label className="field">
-            <span className="field-label">Destination</span>
-            <input
-              type="text"
-              name="destination"
-              value={form.destination}
-              onChange={handleChange}
-              placeholder="e.g. McLeod Ganj, Himachal Pradesh"
-              required
-            />
-          </label>
+          {showMore && (
+            <>
+              <label className="field">
+                <span className="field-label">Description</span>
+                <textarea
+                  name="description"
+                  value={form.description}
+                  onChange={handleChange}
+                  placeholder="Tell travellers what this trip is about"
+                  rows={4}
+                />
+              </label>
 
-          <div className="field">
-            <span className="field-label">Category</span>
-            <div className="chip-group">
-              {TRIP_CATEGORIES.map(({ label }) => (
-                <button
-                  key={label}
-                  type="button"
-                  className={`chip${category === label ? ' chip-active' : ''}`}
-                  aria-pressed={category === label}
-                  onClick={() => {
-                    setCategory(label)
-                    setError('')
-                  }}
-                >
-                  {label}
+              <div className="form-section">
+                <h3 className="form-section-title">Itinerary</h3>
+                {itinerary.length === 0 && (
+                  <p className="field-hint">Add a day-by-day breakdown so travellers know what to expect.</p>
+                )}
+                {itinerary.map((day, index) => (
+                  <div key={index} className="itinerary-row">
+                    <div className="itinerary-day-badge">Day {index + 1}</div>
+                    <div className="itinerary-fields">
+                      <input
+                        type="text"
+                        value={day.title}
+                        onChange={(e) => updateDay(index, 'title', e.target.value)}
+                        placeholder="What happens on this day"
+                      />
+                      <textarea
+                        value={day.description}
+                        onChange={(e) => updateDay(index, 'description', e.target.value)}
+                        rows={2}
+                        placeholder="Details (optional)"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="edit-icon-btn"
+                      onClick={() => removeDay(index)}
+                      aria-label={`Remove day ${index + 1}`}
+                    >
+                      <CloseIcon />
+                    </button>
+                  </div>
+                ))}
+                <button type="button" className="ghost-btn add-day-btn" onClick={addDay}>
+                  <PlusIcon />
+                  Add day
                 </button>
-              ))}
-            </div>
-          </div>
+              </div>
 
-          <label className="field">
-            <span className="field-label">Description</span>
-            <textarea
-              name="description"
-              value={form.description}
-              onChange={handleChange}
-              placeholder="Tell travelers what this trip is about"
-              rows={4}
-              required
-            />
-          </label>
+              <div className="form-section">
+                <h3 className="form-section-title">Logistics</h3>
 
-          <div className="form-section">
-            <h3 className="form-section-title">Itinerary</h3>
-            {itinerary.length === 0 && (
-              <p className="field-hint">Add a day-by-day breakdown so travelers know what to expect.</p>
-            )}
-            {itinerary.map((day, index) => (
-              <div key={index} className="itinerary-row">
-                <div className="itinerary-day-badge">Day {index + 1}</div>
-                <div className="itinerary-fields">
+                <label className="field">
+                  <span className="field-label">Meeting point</span>
                   <input
                     type="text"
-                    value={day.title}
-                    onChange={(e) => updateDay(index, 'title', e.target.value)}
-                    placeholder="What happens on this day"
-                  />
-                  <textarea
-                    value={day.description}
-                    onChange={(e) => updateDay(index, 'description', e.target.value)}
-                    rows={2}
-                    placeholder="Details (optional)"
-                  />
-                </div>
-                <button
-                  type="button"
-                  className="edit-icon-btn"
-                  onClick={() => removeDay(index)}
-                  aria-label={`Remove day ${index + 1}`}
-                >
-                  <CloseIcon />
-                </button>
-              </div>
-            ))}
-            <button type="button" className="ghost-btn add-day-btn" onClick={addDay}>
-              <PlusIcon />
-              Add day
-            </button>
-          </div>
-
-          <div className="form-section">
-            <h3 className="form-section-title">Logistics</h3>
-
-            <label className="field">
-              <span className="field-label">Meeting point</span>
-              <input
-                type="text"
-                name="meetingPoint"
-                value={form.meetingPoint}
-                onChange={handleChange}
-                placeholder="e.g. McLeod Ganj bus stand, 6:00 am"
-              />
-            </label>
-
-            <div className="field-row">
-              <label className="field">
-                <span className="field-label">Min group size</span>
-                <input
-                  type="number"
-                  name="minGroupSize"
-                  value={form.minGroupSize}
-                  onChange={handleChange}
-                  min="1"
-                />
-              </label>
-
-              <label className="field">
-                <span className="field-label">Max group size</span>
-                <input
-                  type="number"
-                  name="maxGroupSize"
-                  value={form.maxGroupSize}
-                  onChange={handleChange}
-                  min="1"
-                />
-              </label>
-            </div>
-
-            {!free && (
-              <div className="field-row">
-                <label className="field">
-                  <span className="field-label">Price per person</span>
-                  <input
-                    type="number"
-                    name="pricePerPerson"
-                    value={form.pricePerPerson}
+                    name="meetingPoint"
+                    value={form.meetingPoint}
                     onChange={handleChange}
-                    min="1"
-                    step="1"
-                    placeholder="e.g. 3499"
+                    placeholder="e.g. McLeod Ganj bus stand, 6:00 am"
                   />
                 </label>
 
+                <div className="field-row">
+                  <label className="field">
+                    <span className="field-label">Min group size</span>
+                    <input
+                      type="number"
+                      name="minGroupSize"
+                      value={form.minGroupSize}
+                      onChange={handleChange}
+                      min="1"
+                    />
+                  </label>
+
+                  {!free && (
+                    <label className="field">
+                      <span className="field-label">Currency</span>
+                      <select name="currency" value={form.currency} onChange={handleChange}>
+                        {CURRENCIES.map((code) => (
+                          <option key={code} value={code}>
+                            {code}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+
                 <label className="field">
-                  <span className="field-label">Currency</span>
-                  <select name="currency" value={form.currency} onChange={handleChange}>
-                    {CURRENCIES.map((code) => (
-                      <option key={code} value={code}>
-                        {code}
-                      </option>
+                  <span className="field-label">Booking deadline</span>
+                  <input
+                    type="date"
+                    name="bookingDeadline"
+                    min={todayISO()}
+                    max={form.startDate ? addDays(form.startDate, -1) : undefined}
+                    value={form.bookingDeadline}
+                    onChange={handleChange}
+                  />
+                  <span className="field-hint">
+                    {form.bookingDeadline
+                      ? `${deadlineCountdown({ bookingDeadline: form.bookingDeadline })} — they close automatically after ${formatDate(form.bookingDeadline)}.`
+                      : 'Bookings close automatically after this date, and in any case when the trip starts.'}
+                  </span>
+                </label>
+
+                <div className="field">
+                  <span className="field-label">Difficulty</span>
+                  <div className="chip-group">
+                    {DIFFICULTIES.map((level) => (
+                      <button
+                        key={level}
+                        type="button"
+                        className={`chip${form.difficulty === level ? ' chip-active' : ''}`}
+                        aria-pressed={form.difficulty === level}
+                        onClick={() => setField('difficulty', form.difficulty === level ? '' : level)}
+                      >
+                        {level[0].toUpperCase() + level.slice(1)}
+                      </button>
                     ))}
-                  </select>
+                  </div>
+                </div>
+
+                <div className="field">
+                  <span className="field-label">Languages offered</span>
+                  <div className="chip-group">
+                    {LANGUAGE_OPTIONS.map((language) => (
+                      <button
+                        key={language}
+                        type="button"
+                        className={`chip${languages.includes(language) ? ' chip-active' : ''}`}
+                        aria-pressed={languages.includes(language)}
+                        onClick={() => toggleLanguage(language)}
+                      >
+                        {language}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="form-section">
+                <h3 className="form-section-title">What travellers get</h3>
+
+                <label className="field">
+                  <span className="field-label">Highlights</span>
+                  <textarea name="highlights" value={form.highlights} onChange={handleChange} rows={3} placeholder="One per line" />
+                </label>
+
+                <label className="field">
+                  <span className="field-label">Included</span>
+                  <textarea name="included" value={form.included} onChange={handleChange} rows={3} placeholder="One per line" />
+                </label>
+
+                <label className="field">
+                  <span className="field-label">Not included</span>
+                  <textarea name="excluded" value={form.excluded} onChange={handleChange} rows={3} placeholder="One per line" />
                 </label>
               </div>
-            )}
-
-            {!free && (
-              <label className="field">
-                <span className="field-label">Your UPI ID</span>
-                <input
-                  name="upi"
-                  value={form.upi}
-                  onChange={handleChange}
-                  placeholder="yourname@okaxis"
-                  autoCapitalize="none"
-                />
-                <span className="field-hint">
-                  Travellers pay you here and send a screenshot in Messages. Once you&apos;ve checked
-                  the payment, you approve the booking and they get their PDF ticket.
-                </span>
-              </label>
-            )}
-
-            {!user.phone && (
-              <label className="field">
-                <span className="field-label">Your phone number</span>
-                <input type="tel" name="phone" value={form.phone} onChange={handleChange} autoComplete="tel" />
-                <span className="field-hint">Shown on the tickets of people on your trips.</span>
-              </label>
-            )}
-
-            <div className="field-row">
-              <label className="field">
-                <span className="field-label">Start date</span>
-                <input
-                  type="date"
-                  name="startDate"
-                  min={addDays(todayISO(), 1)}
-                  value={form.startDate}
-                  onChange={handleChange}
-                />
-              </label>
-
-              <label className="field">
-                <span className="field-label">End date</span>
-                <input
-                  type="date"
-                  name="endDate"
-                  min={form.startDate || addDays(todayISO(), 1)}
-                  value={form.endDate}
-                  onChange={handleChange}
-                />
-              </label>
-            </div>
-            {form.startDate && (
-              <p className="field-hint date-summary">
-                {formatDateRange(form.startDate, form.endDate)}
-                {form.endDate &&
-                  ` · ${daysBetween(form.startDate, form.endDate) + 1} ${
-                    form.startDate === form.endDate ? 'day' : 'days'
-                  }`}
-                {` · ${tripCountdown({ startDate: form.startDate, endDate: form.endDate })}`}
-              </p>
-            )}
-
-            <label className="field">
-              <span className="field-label">Booking deadline</span>
-              <input
-                type="date"
-                name="bookingDeadline"
-                min={todayISO()}
-                max={form.startDate ? addDays(form.startDate, -1) : undefined}
-                value={form.bookingDeadline}
-                onChange={handleChange}
-              />
-              <span className="field-hint">
-                {form.bookingDeadline
-                  ? `${deadlineCountdown({ bookingDeadline: form.bookingDeadline })} — they close automatically after ${formatDate(form.bookingDeadline)}.`
-                  : 'Bookings close automatically after this date, and in any case when the trip starts.'}
-              </span>
-            </label>
-
-            <div className="field">
-              <span className="field-label">Difficulty</span>
-              <div className="chip-group">
-                {DIFFICULTIES.map((level) => (
-                  <button
-                    key={level}
-                    type="button"
-                    className={`chip${form.difficulty === level ? ' chip-active' : ''}`}
-                    aria-pressed={form.difficulty === level}
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        difficulty: prev.difficulty === level ? '' : level,
-                      }))
-                    }
-                  >
-                    {level[0].toUpperCase() + level.slice(1)}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="field">
-              <span className="field-label">Languages offered</span>
-              <div className="chip-group">
-                {LANGUAGE_OPTIONS.map((language) => (
-                  <button
-                    key={language}
-                    type="button"
-                    className={`chip${languages.includes(language) ? ' chip-active' : ''}`}
-                    aria-pressed={languages.includes(language)}
-                    onClick={() => toggleLanguage(language)}
-                  >
-                    {language}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-          </div>
-
-          <div className="form-section">
-            <h3 className="form-section-title">What travellers get</h3>
-
-            <label className="field">
-              <span className="field-label">Highlights</span>
-              <textarea
-                name="highlights"
-                value={form.highlights}
-                onChange={handleChange}
-                rows={3}
-                placeholder="One per line"
-              />
-            </label>
-
-            <label className="field">
-              <span className="field-label">Included</span>
-              <textarea
-                name="included"
-                value={form.included}
-                onChange={handleChange}
-                rows={3}
-                placeholder="One per line"
-              />
-            </label>
-
-            <label className="field">
-              <span className="field-label">Not included</span>
-              <textarea
-                name="excluded"
-                value={form.excluded}
-                onChange={handleChange}
-                rows={3}
-                placeholder="One per line"
-              />
-            </label>
-          </div>
+            </>
+          )}
 
           {error && <p className="form-error">{error}</p>}
 

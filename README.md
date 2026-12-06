@@ -47,14 +47,20 @@ server/
 
 Every account is a `traveler` (a normal member) or an `admin`, and new sign-ups always start as `traveler`. Being a guide isn't a kind of account: whoever posts a trip is the guide on that trip, and a normal traveller everywhere else.
 
+**Guest** (not signed in)
+- Browse, search and filter trips (also by city), open a trip with its itinerary, read stories, see a trip creator's public profile, and search travel companions. Booking, enquiring, saving, posting and private messages ask them to sign in.
+
 **Traveler**
 - Register, sign in, reset password, edit profile (age, phone, address, bio, interests, languages).
+- Switch on "Show me in travel companion search" in Settings, so guests and members can find their profile and message them. A public profile shows name, bio, interests, languages and hosted trips; never email, phone, address, age or UPI.
+- Share a trip: the phone share sheet, or a copied `#/trips/<id>` link that opens the trip on the website and in the phone app.
 - Browse and filter published trips, view trip detail with a day-by-day itinerary.
 - Book a seat for a party of travelers — only the lead traveler gives contact details. A live `/bookings/quote` call shows the exact total. They pay exactly the trip price, with no service fee or tax, directly to the guide.
 - Join a free trip ("just come along"): no payment and no approval, and the ticket arrives straight away.
 - Post travel stories (blogs) with a photo or video, and see everyone else's on the home feed.
 
 **Guide** (any member, on the trips they post)
+- Post a trip in about 30 seconds: destination, category, start date, length, price (or free) and seats. The name fills itself in ("Mountains in Manali") if left blank, and everything else is optional under "Add more details". An unfinished new trip is kept on the device until it's posted.
 - Create, edit, duplicate and delete trips: destination, category, cover image, duration, meeting point, group size, price, currency, difficulty, languages, inclusions/exclusions, highlights, dates and booking deadline.
 - Post a trip as paid, or free with a price of 0. Going live needs a phone number, and on a paid trip a UPI ID, both given on the trip form.
 - Get paid on their own UPI ID: the traveller gets it in an automatic chat message, pays it and sends a screenshot in the chat. The guide checks the money arrived and approves, which sends the PDF ticket.
@@ -67,10 +73,11 @@ Every account is a `traveler` (a normal member) or an `admin`, and new sign-ups 
 - Manage people: search, edit, change role, reset password, disable/enable, delete. The last enabled admin is protected from being locked out.
 - Hide or unhide blog posts without touching the author's account.
 - Change platform settings — switches for trip posting and bookings. Every setting changes real behaviour.
+- Send pop-ups (Console → Pop-ups): an offer (with an optional code), a warning, an insight or a notice, to everyone, members or guests, between optional dates, with an optional button linking to an app page or an `https://` address. Each shows once per device, and can be paused or deleted.
 
 ## Data model
 
-`users`, `trips`, `trip_itinerary_days`, `bookings`, `booking_travelers`, `blogs`, `settings`.
+`users`, `trips`, `trip_itinerary_days`, `bookings`, `booking_travelers`, `blogs`, `settings`, `announcements`.
 
 Details worth knowing before you touch the schema:
 
@@ -92,7 +99,9 @@ All routes are under `/api`. `GET /api/health` returns `{ ok: true }`.
 | `/api/trips`    | mixed             | list/filter/read trips (public), create/update/status/duplicate/delete (signed in) |
 | `/api/bookings` | signed in         | quote, create, my bookings, trip bookings, requests, approve, decline          |
 | `/api/blogs`    | mixed             | list/read (public), create (multipart), delete own, serve media                |
-| `/api/admin`    | admin only        | guides, users, blogs, stats, settings                                          |
+| `/api/admin`    | admin only        | guides, users, blogs, stats, settings, `announcements` (pop-ups)               |
+| `/api/people`   | public            | travel companion search, `GET /:id` public profile with upcoming trips and stories |
+| `/api/announcements` | public       | the pop-ups running now for this visitor (members or guests)                   |
 
 Auth is a bearer JWT (7-day TTL) stored in `localStorage` under `ogod_token`. Passwords are scrypt-hashed. Uploads are re-named to random hex plus an extension derived from the vetted MIME type, so a client-supplied filename can never escape the upload directory. Limits: **25 MB × 1 file** for blog media (JPG/PNG/WEBP/MP4/WEBM/MOV).
 

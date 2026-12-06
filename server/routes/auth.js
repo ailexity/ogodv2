@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { OAuth2Client } from 'google-auth-library'
 import { db } from '../db.js'
 import { hashPassword, passwordProblem, verifyPassword } from '../password.js'
-import { authenticate, publicUser, signToken } from '../auth.js'
+import { authenticate, publicUser, renewedToken, signToken } from '../auth.js'
 import { consumeEmailToken, issueEmailToken } from '../email-tokens.js'
 import { appUrl, sendPasswordResetEmail, sendVerificationEmail } from '../mailer.js'
 import { emailKey, rateLimit } from '../rate-limit.js'
@@ -131,7 +131,9 @@ router.post('/verify-email', tokenLimit, (req, res) => {
   const updated = findById(row.id)
   if (updated.disabled) return res.status(403).json({ error: 'This account has been disabled' })
 
-  res.json(session(updated, false))
+  // Sign-up has no "Remember me" box, so a new account stays signed in, as it does
+  // when someone signs up with Google.
+  res.json(session(updated, true))
 })
 
 /** Always answers the same way, so it can't be used to discover which emails have accounts. */
@@ -240,7 +242,8 @@ router.post('/google', googleLimit, async (req, res) => {
 })
 
 router.get('/me', authenticate, (req, res) => {
-  res.json({ user: publicUser(req.user) })
+  const token = renewedToken(req)
+  res.json({ user: publicUser(req.user), ...(token ? { token } : {}) })
 })
 
 router.patch('/me', authenticate, (req, res) => {
@@ -289,6 +292,12 @@ router.put('/me/payout', authenticate, (req, res) => {
     phone || null,
     req.user.id,
   )
+  res.json({ user: publicUser(findById(req.user.id)) })
+})
+
+/** Opts in or out of "Search travel companions", where guests can find this profile. */
+router.put('/me/companion', authenticate, (req, res) => {
+  db.prepare('UPDATE users SET companion_visible = ? WHERE id = ?').run(req.body?.visible ? 1 : 0, req.user.id)
   res.json({ user: publicUser(findById(req.user.id)) })
 })
 

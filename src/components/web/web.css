@@ -1323,3 +1323,81 @@
   border-color: var(--danger);
   color: var(--danger);
 }
+
+/* Explore by city, and "See more" under the trip grid. */
+.web-cities {
+  margin-bottom: 28px;
+}
+
+.web-cities-title {
+  margin: 0 0 16px;
+  font-size: 24px;
+  letter-spacing: -0.01em;
+}
+
+.web-city-rail .city-rail-row {
+  gap: 22px;
+  padding: 0 0 4px;
+}
+
+.web-city-rail .city-chip {
+  width: 96px;
+}
+
+.web-city-rail .city-chip-photo {
+  width: 88px;
+  height: 88px;
+}
+
+.web-city-rail .city-rail-arrow {
+  top: 30px;
+}
+
+.web-city-rail .city-rail-arrow-prev {
+  left: -14px;
+}
+
+.web-city-rail .city-rail-arrow-next {
+  right: -14px;
+}
+
+.web-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 40px;
+}
+
+/* Public profiles and travel companion search on the website. */
+.web-person,
+.web-companions {
+  max-width: 760px;
+}
+
+.web-person .web-back {
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.web-companions .search-bar,
+.web-companions .scroll-row,
+.web-companions .person-list {
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.web-companions .person-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+
+.web-guide-name a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

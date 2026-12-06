@@ -177,6 +177,31 @@ ensureColumn('bookings', 'payment_status', "TEXT NOT NULL DEFAULT 'unpaid'")
 ensureColumn('bookings', 'cancelled_by', 'TEXT')
 // Being a guide belongs to a trip now, so no account is "a guide" any more.
 db.exec("UPDATE users SET role = 'traveler' WHERE role = 'guide'")
+// Opted in to "Search travel companions". People who host trips or post stories
+// are already public by name, so they show up either way.
+ensureColumn('users', 'companion_visible', 'INTEGER NOT NULL DEFAULT 0')
+
+db.exec(`
+  -- Pop-ups the admin sends: an offer, a warning, an insight or a plain notice.
+  -- Each shows once per device; it runs between starts_at and ends_at while active.
+  CREATE TABLE IF NOT EXISTS announcements (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind        TEXT    NOT NULL DEFAULT 'info'
+                CHECK (kind IN ('offer', 'warning', 'insight', 'info')),
+    title       TEXT    NOT NULL,
+    body        TEXT    NOT NULL DEFAULT '',
+    code        TEXT,
+    cta_label   TEXT,
+    cta_url     TEXT,
+    audience    TEXT    NOT NULL DEFAULT 'all'
+                CHECK (audience IN ('all', 'members', 'guests')),
+    starts_at   TEXT,
+    ends_at     TEXT,
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+`)
 
 db.exec(`
   CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google ON users(google_id) WHERE google_id IS NOT NULL;

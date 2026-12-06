@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { showToast } from '../components/Toaster.jsx'
 
 /**
  * The app has no router — its screens are React state — so on their own the
@@ -8,8 +9,17 @@ import { useEffect, useRef } from 'react'
  * Anything that can be backed out of registers a layer while it's open, and
  * history keeps one entry per layer above the page. Going back lands on a lower
  * entry, and every layer above that entry gets closed.
+ *
+ * Below the layers sits a guard entry, so going back from the home screen
+ * doesn't close the site straight away: it says "Press back again to exit",
+ * and only a second back within a couple of seconds leaves. Backspace never
+ * leaves at all.
  */
 const layers = []
+const EXIT_WINDOW_MS = 2500
+// Back was just pressed on the home screen: a second press within the window exits.
+let exitArmed = false
+let exitTimer = 0
 // Our own history.go() is in flight, so the popstate it fires isn't the user going back.
 let traversing = false
 let syncQueued = false
@@ -19,6 +29,10 @@ export const BACK_LEVEL = { screen: 0, tab: 1, overlay: 2 }
 
 function entryDepth() {
   return window.history.state?.backDepth ?? 0
+}
+
+function onRootEntry() {
+  return Boolean(window.history.state?.backRoot)
 }
 
 function sync() {
@@ -32,6 +46,12 @@ function sync() {
     window.history.go(layers.length - depth)
     return
   }
+  if (onRootEntry()) {
+    // Left exposed on purpose while the exit window is open, so a second back leaves.
+    if (exitArmed && layers.length === 0) return
+    disarmExit()
+    window.history.pushState({ backDepth: 0, guard: true }, '')
+  }
   for (let next = depth + 1; next <= layers.length; next += 1) {
     window.history.pushState({ backDepth: next }, '')
   }
@@ -44,16 +64,34 @@ function queueSync() {
   queueMicrotask(sync)
 }
 
+function disarmExit() {
+  exitArmed = false
+  clearTimeout(exitTimer)
+}
+
+/** Back reached the entry under the guard: warn, and put the guard back if nobody presses again. */
+function armExit() {
+  exitArmed = true
+  showToast('Press back again to exit')
+  clearTimeout(exitTimer)
+  exitTimer = setTimeout(() => {
+    exitArmed = false
+    queueSync()
+  }, EXIT_WINDOW_MS)
+}
+
 function handlePopState() {
   if (traversing) {
     traversing = false
     queueSync()
     return
   }
+  const hadLayers = layers.length > 0
   layers
     .slice(entryDepth())
     .reverse()
     .forEach((layer) => layer.close())
+  if (onRootEntry() && !hadLayers) armExit()
   // Closed layers remove themselves once React commits. This tidies up after any
   // that stayed open, and after Forward landing on an entry nothing uses any more.
   setTimeout(queueSync)
@@ -68,12 +106,15 @@ function hasTypedInput() {
 
 /** One step back, without ever leaving the app. */
 function goBack() {
-  if (layers.length > 0 || !window.history.state?.backRoot) {
+  const state = window.history.state
+  if (layers.length > 0 || !(state?.guard || state?.backRoot)) {
+    // A layer to close, or a website page (#/trips/12) with the site behind it.
     window.history.back()
   } else if (window.location.hash.replace(/^#\/?/, '')) {
     // Opened straight on a deep link, so there's no page behind this one in the app.
     window.location.hash = '/'
   }
+  // Otherwise this is the home screen: Backspace stays put.
 }
 
 function handleKeyDown(e) {

@@ -21,6 +21,10 @@ import { BlogComposer, BlogDetailOverlay, BlogsAllOverlay, BlogsSection } from '
 import { PayoutDetails, PostTripCard } from './TripHosting.jsx'
 import { ChatThread, MessagesInbox, useChatLauncher, useUnreadMessages } from './Messages.jsx'
 import TripApplicants from './TripApplicants.jsx'
+import CityRail, { useTripCities } from './CityRail.jsx'
+import { CompanionSearch, PersonProfileOverlay } from './People.jsx'
+import { showToast } from './Toaster.jsx'
+import { parseRoute } from './web/route.js'
 import TripForm from './TripForm.jsx'
 import TripDetail, {
   RatingBadge,
@@ -61,6 +65,9 @@ function loadNotificationSettings() {
 
 /** How many trips the "Starting soon" row shows. */
 const STARTING_SOON_COUNT = 6
+
+/** How many trips the home feed shows at first, and how many more each "See more" adds. */
+const FEED_PAGE_SIZE = 6
 
 /** The soonest dated trips, for the "Starting soon" row. */
 function soonest(rows) {
@@ -156,10 +163,15 @@ export default function Home({ user, onUserChange, onLogout, onSignIn, tourReady
   const [loadError, setLoadError] = useState('')
   const [startingSoon, setStartingSoon] = useState([])
   const [activeCategory, setActiveCategory] = useState(null)
+  const [activeCity, setActiveCity] = useState(null)
   const [filterValues, setFilterValues] = useState({})
+  const [visibleCount, setVisibleCount] = useState(FEED_PAGE_SIZE)
+  const [cities, reloadCities] = useTripCities()
   const [openFilter, setOpenFilter] = useState(null)
   const [openInfoSheet, setOpenInfoSheet] = useState(null)
   const [selectedTrip, setSelectedTrip] = useState(null)
+  // A public profile on top of everything: a trip's guide, or someone from companion search.
+  const [viewingPersonId, setViewingPersonId] = useState(null)
   const [notifSettings, setNotifSettings] = useState(loadNotificationSettings)
   const [editingProfile, setEditingProfile] = useState(false)
   const [tripFormState, setTripFormState] = useState(null)
@@ -253,24 +265,75 @@ export default function Home({ user, onUserChange, onLogout, onSignIn, tourReady
     chat.openChatWith(blog.author.id, null, blog.id)
   }
 
+  function messagePerson(personId, tripId) {
+    if (!signedIn) return onSignIn('login')
+    chat.openChatWith(personId, tripId)
+  }
+
+  // A shared link (#/trips/12 or #/people/3) opens that trip or profile in the app.
+  useEffect(() => {
+    function openFromLink() {
+      const route = parseRoute(window.location.hash)
+      if (route.name !== 'trip' && route.name !== 'person') return
+      // Tidy the address without adding a history entry, so Back still works as usual.
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+      if (route.name === 'person') {
+        setViewingPersonId(route.personId)
+        return
+      }
+      api
+        .getTrip(route.tripId)
+        .then(({ trip }) => setSelectedTrip(trip))
+        .catch(() => showToast('That trip isn’t available any more'))
+    }
+    openFromLink()
+    window.addEventListener('hashchange', openFromLink)
+    return () => window.removeEventListener('hashchange', openFromLink)
+  }, [])
+
+  async function toggleCompanionVisible() {
+    try {
+      const { user: updated } = await api.setCompanionVisible(!user.companionVisible)
+      onUserChange(updated)
+      showToast(updated.companionVisible ? 'People can now find you as a travel companion' : 'You’re hidden from companion search')
+    } catch (err) {
+      showToast(err.message)
+    }
+  }
+
   const tabs = BASE_TABS
   const openFilterConfig = FILTERS.find((f) => f.key === openFilter) ?? null
 
   const loadTrips = useCallback(async () => {
     setLoadingTrips(true)
     try {
-      const { trips: rows } = await api.listTrips({ category: activeCategory, ...filterValues })
+      const { trips: rows } = await api.listTrips({
+        city: activeCity,
+        category: activeCategory,
+        ...filterValues,
+      })
       setTrips(rows)
-      // Only the unfiltered feed refreshes the row, so picking a category
-      // below it doesn't empty it.
-      if (!activeCategory && Object.keys(filterValues).length === 0) setStartingSoon(soonest(rows))
+      // Only the unfiltered feed refreshes the rows, so picking a category or
+      // city below them doesn't empty them.
+      if (!activeCity && !activeCategory && Object.keys(filterValues).length === 0) {
+        setStartingSoon(soonest(rows))
+        reloadCities()
+      }
       setLoadError('')
     } catch (err) {
       setLoadError(err.message)
     } finally {
       setLoadingTrips(false)
     }
-  }, [activeCategory, filterValues])
+  }, [activeCity, activeCategory, filterValues, reloadCities])
+
+  // A new city, category or filter starts the feed from its first page again.
+  useEffect(() => {
+    setVisibleCount(FEED_PAGE_SIZE)
+  }, [activeCity, activeCategory, filterValues])
+
+  const visibleTrips = shuffledTrips.slice(0, visibleCount)
+  const hiddenTripCount = shuffledTrips.length - visibleTrips.length
 
   const loadMyTrips = useCallback(async () => {
     try {
@@ -496,7 +559,21 @@ export default function Home({ user, onUserChange, onLogout, onSignIn, tourReady
               </section>
             )}
 
-            <h2 className="home-heading">Select your next trip</h2>
+            {cities.length > 0 && (
+              <section className="rail-section city-section" aria-label="Explore by city">
+                <h2 className="home-heading">Explore by city</h2>
+                <CityRail cities={cities} selected={activeCity} onSelect={setActiveCity} />
+              </section>
+            )}
+
+            <h2 className="home-heading home-heading-row">
+              <span>{activeCity ? `Trips in ${activeCity}` : 'Select your next trip'}</span>
+              {activeCity && (
+                <button type="button" className="home-heading-clear" onClick={() => setActiveCity(null)}>
+                  All cities
+                </button>
+              )}
+            </h2>
 
             <div className="scroll-row category-pills" data-tour="categories">
               <button
@@ -533,7 +610,7 @@ export default function Home({ user, onUserChange, onLogout, onSignIn, tourReady
                 <div className="empty-state">
                   <TripsIcon />
                   <p>
-                    {activeCategory || activeFilterCount > 0
+                    {activeCity || activeCategory || activeFilterCount > 0
                       ? 'No trips match your filters yet.'
                       : 'No trips have been published yet.'}
                   </p>
@@ -554,7 +631,7 @@ export default function Home({ user, onUserChange, onLogout, onSignIn, tourReady
                 </div>
               )}
 
-              {shuffledTrips.map((trip, i) => (
+              {visibleTrips.map((trip, i) => (
                 <HeroTripCard
                   key={trip.id}
                   trip={trip}
@@ -562,11 +639,26 @@ export default function Home({ user, onUserChange, onLogout, onSignIn, tourReady
                   onSelect={() => setSelectedTrip(trip)}
                 />
               ))}
+
+              {!loadingTrips && hiddenTripCount > 0 && (
+                <button
+                  type="button"
+                  className="feed-more"
+                  onClick={() => setVisibleCount((count) => count + FEED_PAGE_SIZE)}
+                >
+                  See more trips
+                  <span className="feed-more-count">
+                    {visibleTrips.length} of {shuffledTrips.length}
+                  </span>
+                </button>
+              )}
             </section>
           </div>
         )}
 
-        {activeTab === 'explore' && <ExploreTab onSelectTrip={setSelectedTrip} />}
+        {activeTab === 'explore' && (
+          <ExploreTab onSelectTrip={setSelectedTrip} onSelectPerson={(person) => setViewingPersonId(person.id)} />
+        )}
 
         {activeTab === 'trips' && (
           <MyTripsTab
@@ -837,6 +929,13 @@ export default function Home({ user, onUserChange, onLogout, onSignIn, tourReady
                     <ChevronRightIcon />
                   </button>
                   <label className="sheet-option">
+                    <span className="sheet-option-text">
+                      Show me in travel companion search
+                      <span className="field-hint">Anyone can find your name, bio and interests, and message you.</span>
+                    </span>
+                    <ToggleSwitch checked={Boolean(user?.companionVisible)} onChange={toggleCompanionVisible} />
+                  </label>
+                  <label className="sheet-option">
                     <span>Push notifications</span>
                     <ToggleSwitch
                       checked={notifSettings.push}
@@ -938,7 +1037,26 @@ export default function Home({ user, onUserChange, onLogout, onSignIn, tourReady
           onCancelBooking={signedIn ? handleCancelBooking : undefined}
           saved={savedIds.has(selectedTrip.id)}
           onToggleSave={toggleSave}
+          onViewProfile={setViewingPersonId}
           onClose={() => setSelectedTrip(null)}
+        />
+      )}
+
+      {viewingPersonId && (
+        <PersonProfileOverlay
+          key={viewingPersonId}
+          personId={viewingPersonId}
+          user={user}
+          onClose={() => setViewingPersonId(null)}
+          onSelectTrip={(trip) => {
+            setViewingPersonId(null)
+            setSelectedTrip(trip)
+          }}
+          onSelectStory={(story) => {
+            setViewingPersonId(null)
+            setViewingBlog(story)
+          }}
+          onMessage={messagePerson}
         />
       )}
 
@@ -1154,7 +1272,39 @@ function TripRow({ trip, onClick, showStatus }) {
   )
 }
 
-function ExploreTab({ onSelectTrip }) {
+/** Explore: search trips, or search people to travel with. Both are open to guests. */
+function ExploreTab({ onSelectTrip, onSelectPerson }) {
+  const [mode, setMode] = useState('trips')
+
+  return (
+    <div className="explore-view">
+      <div className="segmented explore-segments" role="tablist" aria-label="Explore">
+        {[
+          { key: 'trips', label: 'Trips' },
+          { key: 'people', label: 'Travel companions' },
+        ].map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            aria-selected={mode === item.key}
+            className={`segment${mode === item.key ? ' segment-active' : ''}`}
+            onClick={() => setMode(item.key)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {mode === 'trips' ? (
+        <TripSearch onSelectTrip={onSelectTrip} />
+      ) : (
+        <CompanionSearch onSelectPerson={onSelectPerson} />
+      )}
+    </div>
+  )
+}
+
+function TripSearch({ onSelectTrip }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState(null)
   const [results, setResults] = useState([])
@@ -1179,7 +1329,7 @@ function ExploreTab({ onSelectTrip }) {
   }, [query, category])
 
   return (
-    <div className="explore-view">
+    <div className="explore-trips">
       <div className="search-bar">
         <SearchIcon />
         <input

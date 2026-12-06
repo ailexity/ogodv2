@@ -145,7 +145,6 @@ function validateTripInput(body) {
   if (!title) return { error: 'Trip title is required' }
   if (!destination) return { error: 'Destination is required' }
   if (!category) return { error: 'Category is required' }
-  if (!description) return { error: 'Description is required' }
 
   const minGroupSize = Number(body?.minGroupSize ?? 1)
   const maxGroupSize = Number(body?.maxGroupSize ?? 10)
@@ -252,16 +251,31 @@ function replaceItinerary(tripId, itinerary) {
   itinerary.forEach((day, index) => insert.run(tripId, index + 1, day.title, day.description))
 }
 
+/** Trips a traveler can find: discoverable, and not already started. */
+const FEED_CLAUSES = [
+  `t.status IN (${DISCOVERABLE.map(() => '?').join(', ')})`,
+  "(t.start_date IS NULL OR t.start_date > date('now'))",
+]
+
+/**
+ * A trip's city is the first part of its destination: "Rishikesh, Uttarakhand"
+ * is in Rishikesh. Destinations are free text, so this is the best grouping there is.
+ */
+function cityOf(destination) {
+  return String(destination ?? '').split(',')[0].trim().replace(/\s+/g, ' ')
+}
+
+/** Compares cities the same way the /cities list groups them. */
+function cityKey(destination) {
+  return cityOf(destination).toLowerCase()
+}
+
 /** Doc §6 step 2: discovery feed with the traveler-facing search filters. */
 router.get('/', optionalAuth, (req, res) => {
-  const { q, category, difficulty, language, minPrice, maxPrice, minRating, groupSize, withinDays } =
+  const { q, city, category, difficulty, language, minPrice, maxPrice, minRating, groupSize, withinDays } =
     req.query
 
-  // Trips that have already started are no longer worth showing in the feed.
-  const clauses = [
-    `t.status IN (${DISCOVERABLE.map(() => '?').join(', ')})`,
-    "(t.start_date IS NULL OR t.start_date > date('now'))",
-  ]
+  const clauses = [...FEED_CLAUSES]
   const params = [...DISCOVERABLE]
 
   if (q) {
@@ -302,11 +316,49 @@ router.get('/', optionalAuth, (req, res) => {
     params.push(Number(groupSize), Number(groupSize))
   }
 
-  const rows = db
+  let rows = db
     .prepare(`${TRIP_QUERY} WHERE ${clauses.join(' AND ')} ORDER BY t.rating DESC, t.id DESC`)
     .all(...params)
 
+  const wantedCity = city ? cityKey(city) : ''
+  if (wantedCity) rows = rows.filter((row) => cityKey(row.destination) === wantedCity)
+
   res.json({ trips: rows.map((row) => mapTrip(row)) })
+})
+
+/**
+ * The cities that have trips in the feed, busiest first, each with a photo from
+ * one of its trips. Feeds the "Explore by city" row on the home page.
+ */
+router.get('/cities', (_req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT t.destination, t.cover_image, t.category
+         FROM trips t
+        WHERE ${FEED_CLAUSES.join(' AND ')}
+        ORDER BY t.rating DESC, t.id DESC`,
+    )
+    .all(...DISCOVERABLE)
+
+  const cities = new Map()
+  for (const row of rows) {
+    const name = cityOf(row.destination)
+    if (!name) continue
+    const key = cityKey(row.destination)
+    const city = cities.get(key)
+    if (city) {
+      city.tripCount += 1
+      // A guide's own photo says more about the place than a category stock photo.
+      if (!city.coverImage && row.cover_image) city.coverImage = row.cover_image
+    } else {
+      cities.set(key, { name, tripCount: 1, coverImage: row.cover_image, category: row.category })
+    }
+  }
+
+  const list = [...cities.values()].sort(
+    (a, b) => b.tripCount - a.tripCount || a.name.localeCompare(b.name),
+  )
+  res.json({ cities: list })
 })
 
 /** A guide's own listings, across every status including drafts. */
