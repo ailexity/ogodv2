@@ -9,6 +9,7 @@ import { useBackLayer } from '../hooks/useBackLayer.js'
 import { CloseIcon, ImageIcon, PlusIcon } from './icons.jsx'
 import { TripCover } from './TripDetail.jsx'
 import { showToast } from './Toaster.jsx'
+import { FormCard, FormFooter } from './FormParts.jsx'
 import {
   addDays,
   daysBetween,
@@ -323,6 +324,8 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
     }
   }
 
+  const needsPayout = !free || !user.phone
+
   return (
     <div className="edit-overlay">
       <header className="edit-header">
@@ -330,18 +333,11 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
           <CloseIcon />
         </button>
         <h2 className="edit-header-title">{editing ? 'Edit trip' : free ? 'New free trip' : 'New trip'}</h2>
-        <button
-          type="button"
-          className="edit-save-btn"
-          onClick={() => save('published')}
-          disabled={submitting}
-        >
-          {submitting ? 'Saving…' : editing ? 'Save' : 'Publish'}
-        </button>
+        <span className="edit-header-spacer" />
       </header>
 
-      <div className="edit-body">
-        <form className="form trip-quick-form" onSubmit={(e) => e.preventDefault()}>
+      <div className="edit-body form-body">
+        <form id="trip-form" className="form trip-quick-form" onSubmit={(e) => e.preventDefault()}>
           {draft && (
             <p className="form-notice draft-banner">
               Picked up your unfinished trip.
@@ -354,158 +350,168 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
             <p className="field-hint quick-hint">Just the basics — about 30 seconds. You can add more any time.</p>
           )}
 
-          <div className="segmented" role="group" aria-label="Trip type">
-            {[
-              { value: false, label: 'Paid trip' },
-              { value: true, label: 'Free — come along' },
-            ].map((option) => (
-              <button
-                key={option.label}
-                type="button"
-                className={`segment${free === option.value ? ' segment-active' : ''}`}
-                aria-pressed={free === option.value}
-                onClick={() => {
-                  setFree(option.value)
-                  setError('')
-                }}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-
-          <label className="field">
-            <span className="field-label">Where to?</span>
-            <input
-              type="text"
-              name="destination"
-              value={form.destination}
-              onChange={handleChange}
-              placeholder="e.g. Rishikesh, Uttarakhand"
-              autoFocus={!editing}
-              enterKeyHint="next"
-              required
-            />
-          </label>
-
-          <div className="field">
-            <span className="field-label">What kind of trip?</span>
-            <div className="chip-group chip-group-compact">
-              {TRIP_CATEGORIES.map(({ label, Icon }) => (
+          <FormCard step={1} title="The trip">
+            <div className="segmented" role="group" aria-label="Trip type">
+              {[
+                { value: false, label: 'Paid trip' },
+                { value: true, label: 'Free — come along' },
+              ].map((option) => (
                 <button
-                  key={label}
+                  key={option.label}
                   type="button"
-                  className={`chip chip-icon${category === label ? ' chip-active' : ''}`}
-                  aria-pressed={category === label}
+                  className={`segment${free === option.value ? ' segment-active' : ''}`}
+                  aria-pressed={free === option.value}
                   onClick={() => {
-                    setCategory(label)
+                    setFree(option.value)
                     setError('')
                   }}
                 >
-                  {Icon && <Icon />}
-                  {label}
+                  {option.label}
                 </button>
               ))}
             </div>
-          </div>
 
-          <div className="field-row">
             <label className="field">
-              <span className="field-label">Starts</span>
+              <span className="field-label">Where to?</span>
               <input
-                type="date"
-                name="startDate"
-                min={addDays(todayISO(), 1)}
-                value={form.startDate}
+                type="text"
+                name="destination"
+                value={form.destination}
                 onChange={handleChange}
+                placeholder="e.g. Rishikesh, Uttarakhand"
+                autoFocus={!editing}
+                enterKeyHint="next"
+                required
               />
             </label>
-            <div className="field">
-              <span className="field-label">How long</span>
-              <Stepper
-                label="Trip length"
-                unit="days"
-                value={form.days}
-                max={60}
-                onChange={(value) => setField('days', value)}
-              />
-            </div>
-          </div>
-          {form.startDate && (
-            <p className="field-hint date-summary">
-              {formatDateRange(form.startDate, endDate)}
-              {` · ${tripCountdown({ startDate: form.startDate, endDate })}`}
-            </p>
-          )}
 
-          <div className="field-row">
-            {!free && (
+            <div className="field">
+              <span className="field-label">What kind of trip?</span>
+              <div className="chip-group chip-group-compact">
+                {TRIP_CATEGORIES.map(({ label, Icon }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className={`chip chip-icon${category === label ? ' chip-active' : ''}`}
+                    aria-pressed={category === label}
+                    onClick={() => {
+                      setCategory(label)
+                      setError('')
+                    }}
+                  >
+                    {Icon && <Icon />}
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </FormCard>
+
+          <FormCard step={2} title="When">
+            <div className="field-row">
               <label className="field">
-                <span className="field-label">Price per person ({form.currency})</span>
+                <span className="field-label">Starts</span>
                 <input
-                  type="number"
-                  name="pricePerPerson"
-                  value={form.pricePerPerson}
+                  type="date"
+                  name="startDate"
+                  min={addDays(todayISO(), 1)}
+                  value={form.startDate}
                   onChange={handleChange}
-                  min="1"
-                  step="1"
-                  inputMode="numeric"
-                  placeholder="e.g. 3499"
                 />
               </label>
-            )}
-            <div className="field">
-              <span className="field-label">Seats</span>
-              <Stepper
-                label="Seats"
-                unit="seats"
-                value={form.maxGroupSize}
-                min={Math.max(1, Number(form.minGroupSize) || 1)}
-                max={99}
-                onChange={(value) => setField('maxGroupSize', value)}
-              />
+              <div className="field">
+                <span className="field-label">How long</span>
+                <Stepper
+                  label="Trip length"
+                  unit="days"
+                  value={form.days}
+                  max={60}
+                  onChange={(value) => setField('days', value)}
+                />
+              </div>
             </div>
-          </div>
-
-          <label className="field">
-            <span className="field-label">
-              Trip name <span className="upload-optional">Optional</span>
-            </span>
-            <input
-              type="text"
-              name="title"
-              value={form.title}
-              onChange={handleChange}
-              placeholder={autoTitle || 'e.g. Sunrise trek to Triund'}
-            />
-            {!form.title.trim() && autoTitle && (
-              <span className="field-hint">Left blank, it’s called “{autoTitle}”.</span>
+            {form.startDate && (
+              <p className="field-hint date-summary">
+                {formatDateRange(form.startDate, endDate)}
+                {` · ${tripCountdown({ startDate: form.startDate, endDate })}`}
+              </p>
             )}
-          </label>
+          </FormCard>
 
-          {!free && (
+          <FormCard step={3} title={free ? 'Seats' : 'Price & seats'}>
+            <div className="field-row">
+              {!free && (
+                <label className="field">
+                  <span className="field-label">Per person ({form.currency})</span>
+                  <input
+                    type="number"
+                    name="pricePerPerson"
+                    value={form.pricePerPerson}
+                    onChange={handleChange}
+                    min="1"
+                    step="1"
+                    inputMode="numeric"
+                    placeholder="e.g. 3499"
+                  />
+                </label>
+              )}
+              <div className="field">
+                <span className="field-label">Seats</span>
+                <Stepper
+                  label="Seats"
+                  unit="seats"
+                  value={form.maxGroupSize}
+                  min={Math.max(1, Number(form.minGroupSize) || 1)}
+                  max={99}
+                  onChange={(value) => setField('maxGroupSize', value)}
+                />
+              </div>
+            </div>
+          </FormCard>
+
+          {needsPayout && (
+            <FormCard
+              step={4}
+              title={free ? 'How travellers reach you' : 'Getting paid'}
+              hint={free ? 'Asked once, then kept on your profile.' : 'Travellers pay you directly. Kept on your profile for next time.'}
+            >
+              {!free && (
+                <label className="field">
+                  <span className="field-label">Your UPI ID</span>
+                  <input
+                    name="upi"
+                    value={form.upi}
+                    onChange={handleChange}
+                    placeholder="yourname@okaxis"
+                    autoCapitalize="none"
+                  />
+                </label>
+              )}
+              {!user.phone && (
+                <label className="field">
+                  <span className="field-label">Your phone number</span>
+                  <input type="tel" name="phone" value={form.phone} onChange={handleChange} autoComplete="tel" />
+                  <span className="field-hint">Shown on the tickets of people on your trips.</span>
+                </label>
+              )}
+            </FormCard>
+          )}
+
+          <FormCard step={needsPayout ? 5 : 4} title="Name & photo" optional>
             <label className="field">
-              <span className="field-label">Your UPI ID</span>
+              <span className="field-label">Trip name</span>
               <input
-                name="upi"
-                value={form.upi}
+                type="text"
+                name="title"
+                value={form.title}
                 onChange={handleChange}
-                placeholder="yourname@okaxis"
-                autoCapitalize="none"
+                placeholder={autoTitle || 'e.g. Sunrise trek to Triund'}
               />
-              <span className="field-hint">Travellers pay you here, and you approve their seat once it arrives.</span>
+              {!form.title.trim() && autoTitle && (
+                <span className="field-hint">Left blank, it’s called “{autoTitle}”.</span>
+              )}
             </label>
-          )}
 
-          {!user.phone && (
-            <label className="field">
-              <span className="field-label">Your phone number</span>
-              <input type="tel" name="phone" value={form.phone} onChange={handleChange} autoComplete="tel" />
-              <span className="field-hint">Asked once. Shown on the tickets of people on your trips.</span>
-            </label>
-          )}
-
-          <div className="field">
             {coverFile || cover ? (
               <div className="media-preview">
                 {coverFile ? (
@@ -530,12 +536,12 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
                 </span>
                 <span className="media-picker-text">
                   <strong>Add a cover photo</strong>
-                  <span>Optional. {category ? `Without one, the ${category} photo is used.` : 'Without one, a category photo is used.'}</span>
+                  <span>{category ? `Without one, the ${category} photo is used.` : 'Without one, a category photo is used.'}</span>
                 </span>
                 <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pickCover} />
               </label>
             )}
-          </div>
+          </FormCard>
 
           <button
             type="button"
@@ -551,22 +557,20 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
 
           {showMore && (
             <>
-              <label className="field">
-                <span className="field-label">Description</span>
-                <textarea
-                  name="description"
-                  value={form.description}
-                  onChange={handleChange}
-                  placeholder="Tell travellers what this trip is about"
-                  rows={4}
-                />
-              </label>
+              <FormCard title="About the trip" optional>
+                <label className="field">
+                  <span className="field-label">Description</span>
+                  <textarea
+                    name="description"
+                    value={form.description}
+                    onChange={handleChange}
+                    placeholder="Tell travellers what this trip is about"
+                    rows={4}
+                  />
+                </label>
+              </FormCard>
 
-              <div className="form-section">
-                <h3 className="form-section-title">Itinerary</h3>
-                {itinerary.length === 0 && (
-                  <p className="field-hint">Add a day-by-day breakdown so travellers know what to expect.</p>
-                )}
+              <FormCard title="Itinerary" optional hint={itinerary.length === 0 ? 'A day-by-day plan, so travellers know what to expect.' : undefined}>
                 {itinerary.map((day, index) => (
                   <div key={index} className="itinerary-row">
                     <div className="itinerary-day-badge">Day {index + 1}</div>
@@ -598,11 +602,9 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
                   <PlusIcon />
                   Add day
                 </button>
-              </div>
+              </FormCard>
 
-              <div className="form-section">
-                <h3 className="form-section-title">Logistics</h3>
-
+              <FormCard title="Logistics" optional>
                 <label className="field">
                   <span className="field-label">Meeting point</span>
                   <input
@@ -617,15 +619,8 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
                 <div className="field-row">
                   <label className="field">
                     <span className="field-label">Min group size</span>
-                    <input
-                      type="number"
-                      name="minGroupSize"
-                      value={form.minGroupSize}
-                      onChange={handleChange}
-                      min="1"
-                    />
+                    <input type="number" name="minGroupSize" value={form.minGroupSize} onChange={handleChange} min="1" />
                   </label>
-
                   {!free && (
                     <label className="field">
                       <span className="field-label">Currency</span>
@@ -690,53 +685,43 @@ export default function TripForm({ trip, free: startFree = false, user, onUserCh
                     ))}
                   </div>
                 </div>
-              </div>
+              </FormCard>
 
-              <div className="form-section">
-                <h3 className="form-section-title">What travellers get</h3>
-
+              <FormCard title="What travellers get" optional hint="One per line.">
                 <label className="field">
                   <span className="field-label">Highlights</span>
-                  <textarea name="highlights" value={form.highlights} onChange={handleChange} rows={3} placeholder="One per line" />
+                  <textarea name="highlights" value={form.highlights} onChange={handleChange} rows={3} />
                 </label>
-
                 <label className="field">
                   <span className="field-label">Included</span>
-                  <textarea name="included" value={form.included} onChange={handleChange} rows={3} placeholder="One per line" />
+                  <textarea name="included" value={form.included} onChange={handleChange} rows={3} />
                 </label>
-
                 <label className="field">
                   <span className="field-label">Not included</span>
-                  <textarea name="excluded" value={form.excluded} onChange={handleChange} rows={3} placeholder="One per line" />
+                  <textarea name="excluded" value={form.excluded} onChange={handleChange} rows={3} />
                 </label>
-              </div>
+              </FormCard>
             </>
           )}
-
-          {error && <p className="form-error">{error}</p>}
-
-          <div className="form-actions">
-            <button
-              type="button"
-              className="submit"
-              onClick={() => save('published')}
-              disabled={submitting}
-            >
-              {submitting ? 'Saving…' : editing ? 'Save changes' : 'Publish trip'}
-            </button>
-            {!editing && (
-              <button
-                type="button"
-                className="ghost-btn full-width"
-                onClick={() => save('draft')}
-                disabled={submitting}
-              >
-                Save as draft
-              </button>
-            )}
-          </div>
         </form>
       </div>
+
+      <FormFooter error={error}>
+        {!editing && (
+          <button type="button" className="ghost-btn" onClick={() => save('draft')} disabled={submitting}>
+            Save draft
+          </button>
+        )}
+        <button
+          type="button"
+          className="submit"
+          onClick={() => save('published')}
+          disabled={submitting}
+          aria-busy={submitting}
+        >
+          {submitting ? 'Saving…' : editing ? 'Save changes' : 'Publish trip'}
+        </button>
+      </FormFooter>
     </div>
   )
 }

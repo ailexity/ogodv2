@@ -49,6 +49,7 @@ import {
   SlidersIcon,
   StarIcon,
   TripsIcon,
+  UsersIcon,
 } from './icons.jsx'
 
 const NOTIFICATION_SETTINGS_KEY = 'ogod_notification_settings'
@@ -65,6 +66,15 @@ function loadNotificationSettings() {
 
 /** How many trips the "Starting soon" row shows. */
 const STARTING_SOON_COUNT = 6
+
+/** "Good morning" / "Good afternoon" / "Good evening", by the visitor's own clock. */
+function greetingFor(date) {
+  const hour = date.getHours()
+  if (hour < 5) return 'Hello'
+  if (hour < 12) return 'Good morning'
+  if (hour < 17) return 'Good afternoon'
+  return 'Good evening'
+}
 
 /** How many trips the home feed shows at first, and how many more each "See more" adds. */
 const FEED_PAGE_SIZE = 6
@@ -477,13 +487,11 @@ export default function Home({ user, onUserChange, onLogout, onSignIn, tourReady
   return (
     <div className="app-shell">
       <header className="app-header">
-        <div className="greeting">
-          <h1 className="greeting-name">
-            {user ? `Hello, ${user.name.split(' ')[0]}` : 'Discover trips'}
-          </h1>
-          <p className="greeting-sub">
-            {user ? 'Post a trip or join one' : 'Book trips of your favorite places'}
-          </p>
+        <div className="app-brand" aria-label="OGod">
+          <span className="brand-mark brand-mark-sm" aria-hidden="true">
+            O
+          </span>
+          <span className="app-brand-name">OGod</span>
         </div>
         {!user && (
           <button type="button" className="header-signin" onClick={() => onSignIn('login')}>
@@ -491,33 +499,42 @@ export default function Home({ user, onUserChange, onLogout, onSignIn, tourReady
           </button>
         )}
         {user && (
-        <>
-        <button
-          type="button"
-          className="header-icon-btn"
-          data-tour="messages"
-          onClick={() => chat.setInboxOpen(true)}
-          aria-label={unreadMessages ? `Messages, ${unreadMessages} unread` : 'Messages'}
-        >
-          <MessageIcon />
-          {unreadMessages > 0 && <span className="header-badge">{unreadMessages}</span>}
-        </button>
-        <button
-          type="button"
-          className="greeting-avatar"
-          data-tour="profile"
-          onClick={() => setActiveTab('profile')}
-          aria-label="Your profile"
-        >
-          {getInitials(user.name)}
-        </button>
-        </>
+          <>
+            <button
+              type="button"
+              className="header-icon-btn"
+              data-tour="messages"
+              onClick={() => chat.setInboxOpen(true)}
+              aria-label={unreadMessages ? `Messages, ${unreadMessages} unread` : 'Messages'}
+            >
+              <MessageIcon />
+              {unreadMessages > 0 && <span className="header-badge">{unreadMessages}</span>}
+            </button>
+            <button
+              type="button"
+              className="greeting-avatar"
+              data-tour="profile"
+              onClick={() => setActiveTab('profile')}
+              aria-label="Your profile"
+            >
+              {getInitials(user.name)}
+            </button>
+          </>
         )}
       </header>
 
       <main className="app-content">
         {activeTab === 'home' && (
           <div className="home-view">
+            <div className="greeting">
+              <h1 className="greeting-name">
+                {user ? `${greetingFor(new Date())}, ${user.name.split(' ')[0]}` : `${greetingFor(new Date())}!`}
+              </h1>
+              <p className="greeting-sub">
+                {user ? 'Where to next? Post a trip or join one.' : 'Discover small-group trips with local guides.'}
+              </p>
+            </div>
+
             <div className="home-search">
               <button
                 type="button"
@@ -1576,20 +1593,27 @@ function ListingsList({
     <div className="trip-list-section my-trips">
       <div className="trip-list">
         {listings.map((trip) => (
-          <div key={trip.id} className="my-trip-item">
+          <div key={trip.id} className="my-trip-item listing-card">
             <TripRow trip={trip} showStatus onClick={() => onSelectTrip(trip)} />
-            <div className="trip-actions">
-              <button
-                type="button"
-                className={`ghost-btn${trip.pendingRequests > 0 ? ' ghost-btn-accent' : ''}`}
-                onClick={() => onViewApplicants(trip)}
-              >
-                Applicants
-                {trip.pendingRequests > 0 && (
-                  <span className="pending-badge">{trip.pendingRequests}</span>
-                )}
-              </button>
-
+            <button
+              type="button"
+              className={`listing-applicants${trip.pendingRequests > 0 ? ' listing-applicants-alert' : ''}`}
+              onClick={() => onViewApplicants(trip)}
+            >
+              <span className="listing-applicants-icon">
+                <UsersIcon />
+              </span>
+              <span className="listing-applicants-text">
+                <strong>Applicants</strong>
+                <span>
+                  {trip.bookedSeats ?? 0} of {trip.maxGroupSize} seats booked
+                  {trip.pendingRequests > 0 && ` · ${trip.pendingRequests} waiting for you`}
+                </span>
+              </span>
+              {trip.pendingRequests > 0 && <span className="pending-badge">{trip.pendingRequests}</span>}
+              <ChevronRightIcon />
+            </button>
+            <div className="listing-actions">
               {STATUS_ACTIONS[trip.status].map((action) => (
                 <button
                   key={action.status}

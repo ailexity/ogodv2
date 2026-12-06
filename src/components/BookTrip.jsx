@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api/client.js'
 import { GENDER_OPTIONS } from '../data/categories.js'
-import { formatMoney } from './TripDetail.jsx'
+import { TripCover, formatMoney } from './TripDetail.jsx'
+import { FormCard, FormFooter } from './FormParts.jsx'
 import { CloseIcon } from './icons.jsx'
 import { formatDateRange } from '../data/dates.js'
 import { useBackLayer } from '../hooks/useBackLayer.js'
@@ -94,6 +95,12 @@ export default function BookTrip({ trip, user, onClose, onBooked }) {
     }
   }
 
+  const totalLabel = free
+    ? 'Free'
+    : quote
+      ? formatMoney(quote.total, quote.currency)
+      : formatMoney(trip.pricePerPerson * count, trip.currency)
+
   return (
     <div className="edit-overlay">
       <header className="edit-header">
@@ -104,30 +111,35 @@ export default function BookTrip({ trip, user, onClose, onBooked }) {
         <span className="edit-header-spacer" />
       </header>
 
-      <div className="edit-body">
-        <div className="book-summary">
-          <h3 className="book-trip-title">{trip.title}</h3>
-          <p className="book-trip-meta">
-            {trip.destination}
-            {trip.durationDays ? ` · ${trip.durationDays} days` : ''}
-          </p>
-          {trip.startDate && (
-            <p className="book-trip-meta">{formatDateRange(trip.startDate, trip.endDate)}</p>
-          )}
-          <p className="book-trip-meta">
-            {free ? 'Free' : `${formatMoney(trip.pricePerPerson, trip.currency)} per person`} ·{' '}
-            {seatsLeft} {seatsLeft === 1 ? 'seat' : 'seats'} left
-          </p>
+      <div className="edit-body form-body">
+        <div className="book-summary book-summary-card">
+          <span className="book-summary-media">
+            <TripCover trip={trip} />
+          </span>
+          <div className="book-summary-text">
+            <h3 className="book-trip-title">{trip.title}</h3>
+            <p className="book-trip-meta">
+              {trip.destination}
+              {trip.durationDays ? ` · ${trip.durationDays} ${trip.durationDays === 1 ? 'day' : 'days'}` : ''}
+            </p>
+            {trip.startDate && <p className="book-trip-meta">{formatDateRange(trip.startDate, trip.endDate)}</p>}
+            <p className="book-trip-meta book-trip-price">
+              {free ? 'Free' : `${formatMoney(trip.pricePerPerson, trip.currency)} per person`} · {seatsLeft}{' '}
+              {seatsLeft === 1 ? 'seat' : 'seats'} left
+            </p>
+          </div>
         </div>
 
-        <form className="form" onSubmit={handleSubmit}>
-          <div className="form-section">
-            <div className="party-head">
-              <h3 className="form-section-title">Travellers</h3>
-              <div className="stepper">
+        <form id="book-form" className="form" onSubmit={handleSubmit}>
+          <FormCard
+            step={1}
+            title="Who’s going"
+            hint="The lead traveller is the main contact for the whole group."
+            aside={
+              <div className="stepper stepper-sm">
                 <button
                   type="button"
-                  className="ghost-btn stepper-btn"
+                  className="stepper-btn"
                   onClick={() => removeTraveler(count - 1)}
                   disabled={count <= 1}
                   aria-label="Remove a traveller"
@@ -139,7 +151,7 @@ export default function BookTrip({ trip, user, onClose, onBooked }) {
                 </span>
                 <button
                   type="button"
-                  className="ghost-btn stepper-btn"
+                  className="stepper-btn"
                   onClick={addTraveler}
                   disabled={count >= seatsLeft}
                   aria-label="Add a traveller"
@@ -147,8 +159,8 @@ export default function BookTrip({ trip, user, onClose, onBooked }) {
                   +
                 </button>
               </div>
-            </div>
-
+            }
+          >
             {party.map((person, index) => (
               <div key={index} className="party-card">
                 <div className="party-card-head">
@@ -158,11 +170,7 @@ export default function BookTrip({ trip, user, onClose, onBooked }) {
                   {index === 0 ? (
                     <span className="party-tag">Main contact</span>
                   ) : (
-                    <button
-                      type="button"
-                      className="party-remove"
-                      onClick={() => removeTraveler(index)}
-                    >
+                    <button type="button" className="party-remove" onClick={() => removeTraveler(index)}>
                       Remove
                     </button>
                   )}
@@ -184,6 +192,7 @@ export default function BookTrip({ trip, user, onClose, onBooked }) {
                     <span className="field-label">Age</span>
                     <input
                       type="number"
+                      inputMode="numeric"
                       value={person.age}
                       onChange={(e) => updateTraveler(index, 'age', e.target.value)}
                       min="0"
@@ -193,10 +202,7 @@ export default function BookTrip({ trip, user, onClose, onBooked }) {
 
                   <label className="field">
                     <span className="field-label">Gender</span>
-                    <select
-                      value={person.gender}
-                      onChange={(e) => updateTraveler(index, 'gender', e.target.value)}
-                    >
+                    <select value={person.gender} onChange={(e) => updateTraveler(index, 'gender', e.target.value)}>
                       <option value="">Select</option>
                       {GENDER_OPTIONS.map((option) => (
                         <option key={option.value} value={option.value}>
@@ -208,7 +214,7 @@ export default function BookTrip({ trip, user, onClose, onBooked }) {
                 </div>
 
                 {index === 0 && (
-                  <>
+                  <div className="field-row field-row-stack">
                     <label className="field">
                       <span className="field-label">Phone number</span>
                       <input
@@ -229,62 +235,76 @@ export default function BookTrip({ trip, user, onClose, onBooked }) {
                         autoComplete="email"
                         required
                       />
-                      <span className="field-hint">
-                        Your guide contacts the whole group through you.
-                      </span>
                     </label>
-                  </>
+                  </div>
                 )}
               </div>
             ))}
-          </div>
+          </FormCard>
 
-          <label className="field">
-            <span className="field-label">Anything the guide should know?</span>
+          <FormCard step={2} title="Note for the guide" optional>
             <textarea
+              className="form-card-textarea"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
               placeholder="Dietary needs, accessibility, arrival time…"
+              aria-label="Note for the guide"
             />
-          </label>
+          </FormCard>
 
-          {free ? (
-            <p className="field-hint">
-              This trip is free, so there&apos;s nothing to pay. You&apos;re in as soon as you send
-              this, and your ticket arrives in Messages.
-            </p>
-          ) : (
-          <div className="form-section">
-            <h3 className="form-section-title">Price</h3>
-            {quote ? (
-              <div className="price-rows">
-                <div className="price-row price-total">
-                  <span>
-                    Total ({formatMoney(trip.pricePerPerson, trip.currency)} × {count})
-                  </span>
-                  <span>{formatMoney(quote.total, quote.currency)}</span>
-                </div>
-              </div>
-            ) : quoteError ? (
-              <p className="form-error">Couldn&apos;t load the price: {quoteError}</p>
+          <FormCard step={3} title={free ? 'Nothing to pay' : 'Price & payment'}>
+            {free ? (
+              <p className="field-hint form-card-text">
+                This trip is free. You&apos;re in as soon as you send this, and your ticket arrives in Messages.
+              </p>
             ) : (
-              <p className="field-hint">Calculating…</p>
+              <>
+                {quote ? (
+                  <div className="price-rows">
+                    <div className="price-row">
+                      <span>
+                        {formatMoney(trip.pricePerPerson, trip.currency)} × {count}{' '}
+                        {count === 1 ? 'traveller' : 'travellers'}
+                      </span>
+                      <span>{formatMoney(quote.total, quote.currency)}</span>
+                    </div>
+                    <div className="price-row price-total">
+                      <span>Total</span>
+                      <span>{formatMoney(quote.total, quote.currency)}</span>
+                    </div>
+                  </div>
+                ) : quoteError ? (
+                  <p className="form-error">Couldn&apos;t load the price: {quoteError}</p>
+                ) : (
+                  <p className="field-hint">Calculating…</p>
+                )}
+                <ol className="pay-steps">
+                  <li>Send this request.</li>
+                  <li>Your guide messages you their UPI ID. Pay them on it.</li>
+                  <li>Send the payment screenshot in the chat. Your ticket arrives once they confirm.</li>
+                </ol>
+              </>
             )}
-            <p className="field-hint">
-              Your guide will message you their UPI ID. Pay them on it and send a screenshot in
-              the chat — they send your ticket once they&apos;ve checked the payment.
-            </p>
-          </div>
-          )}
-
-          {error && <p className="form-error">{error}</p>}
-
-          <button className="submit" type="submit" disabled={submitting}>
-            {submitting ? 'Sending…' : free ? 'Count me in' : 'Send booking request'}
-          </button>
+          </FormCard>
         </form>
       </div>
+
+      <FormFooter
+        error={error}
+        summary={
+          <>
+            <span className="form-footer-amount">{totalLabel}</span>
+            <span className="form-footer-note">
+              {count} {count === 1 ? 'traveller' : 'travellers'}
+            </span>
+          </>
+        }
+      >
+        <button className="submit" type="submit" form="book-form" disabled={submitting} aria-busy={submitting}>
+          {submitting ? 'Sending…' : free ? 'Count me in' : 'Send request'}
+        </button>
+      </FormFooter>
     </div>
   )
 }

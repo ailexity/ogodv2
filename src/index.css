@@ -5909,3 +5909,654 @@ button {
   border-color: var(--border-strong);
   color: var(--ink-faint);
 }
+
+/* ==========================================================================
+   App bar: OGod brand on top, greeting below it on the home tab
+   ========================================================================== */
+
+.app-brand {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.app-brand-name {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.home-view > .greeting {
+  margin: 0 20px 16px;
+}
+
+/* ==========================================================================
+   Structured forms: numbered cards and a pinned footer
+   ========================================================================== */
+
+.form-body {
+  background: var(--surface-alt);
+}
+
+.form-body .form {
+  gap: 14px;
+}
+
+.form-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.form-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.form-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--accent-contrast);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.form-card-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.form-card-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.form-card-hint {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+}
+
+.form-card-text {
+  margin: 0;
+}
+
+.form-card .segmented {
+  margin: 0;
+}
+
+/* The fields inside a card sit on white, so they need the grey fill to show. */
+.form-card .field input,
+.form-card .field textarea,
+.form-card .field select,
+.form-card-textarea {
+  background: var(--surface-alt);
+}
+
+.form-card-textarea {
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  outline: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.form-card-textarea:focus {
+  border-color: var(--ink);
+  background: var(--surface);
+}
+
+.form-card .party-card {
+  margin-top: 0;
+  background: var(--surface);
+}
+
+.form-card .more-toggle,
+.form-body > .form > .more-toggle {
+  background: var(--surface);
+}
+
+.field-row-stack {
+  flex-direction: column;
+}
+
+.stepper-sm {
+  height: 40px;
+  gap: 10px;
+}
+
+.stepper-sm .stepper-btn {
+  width: 32px;
+  height: 32px;
+}
+
+.form-footer {
+  flex-shrink: 0;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 -6px 20px rgba(17, 17, 20, 0.05);
+}
+
+.form-footer-error {
+  margin: 0 0 10px;
+}
+
+.form-footer-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.form-footer-summary {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.form-footer-amount {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.form-footer-note {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.form-footer-actions {
+  flex: 1;
+  display: flex;
+  gap: 10px;
+}
+
+.form-footer-actions .submit,
+.form-footer-actions .ghost-btn {
+  flex: 1;
+  height: 48px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.form-footer-actions .ghost-btn {
+  flex: 0 0 auto;
+  padding: 0 18px;
+}
+
+/* Booking form: the trip being booked, and how payment works. */
+.book-summary-card {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.book-summary-media {
+  flex-shrink: 0;
+  width: 76px;
+  height: 76px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+
+.book-summary-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.book-summary-text {
+  min-width: 0;
+}
+
+.book-summary-text .book-trip-title {
+  margin: 0 0 4px;
+}
+
+.book-trip-price {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pay-steps {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+/* ==========================================================================
+   Applicants: roster summary, payment tracker, actions, approve sheet
+   ========================================================================== */
+
+.roster-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+
+.roster-summary .book-trip-title {
+  margin: 0;
+}
+
+.seat-meter {
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-alt);
+}
+
+.seat-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+  transition: width 0.3s ease;
+}
+
+.roster-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.roster-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+
+.roster-stat-alert {
+  background: var(--violet-soft);
+}
+
+.roster-stat-value {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.roster-stat-label {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.applicant-group-title {
+  margin-bottom: 0;
+}
+
+.applicant-group-hint {
+  margin: 4px 0 0;
+}
+
+.applicant-card-pending {
+  border-color: var(--violet);
+  box-shadow: 0 0 0 3px var(--violet-soft);
+}
+
+.applicant-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.applicant-amount-value {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.pay-tracker {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pay-tracker li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+/* The line joining each step to the one before it. */
+.pay-tracker li + li::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--border-strong);
+}
+
+.pay-tracker li.pay-tracker-done + li::before,
+.pay-tracker li.pay-tracker-done::before {
+  background: var(--ink);
+}
+
+.pay-tracker-dot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink-faint);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pay-tracker-dot svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pay-tracker-done .pay-tracker-dot {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--accent-contrast);
+}
+
+.pay-tracker-current .pay-tracker-dot {
+  border-color: var(--violet);
+  color: var(--violet);
+}
+
+.pay-tracker-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-faint);
+}
+
+.pay-tracker-done .pay-tracker-label,
+.pay-tracker-current .pay-tracker-label {
+  color: var(--ink);
+}
+
+.applicant-contact {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.applicant-contact-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.applicant-contact-item:hover {
+  border-color: var(--border-strong);
+}
+
+.applicant-contact-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.applicant-contact-value {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.applicant-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.applicant-actions > * {
+  flex: 1;
+  height: 46px;
+  margin: 0;
+}
+
+/* Decide: a square message button, then Decline and Approve at equal width. */
+.applicant-actions-decide {
+  display: grid;
+  grid-template-columns: 46px 1fr 1fr;
+}
+
+.applicant-actions-decide .applicant-action-message {
+  padding: 0;
+}
+
+.applicant-actions .ghost-btn,
+.applicant-actions .submit {
+  font-size: 14px;
+}
+
+.applicant-approve {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.applicant-approve svg {
+  width: 16px;
+  height: 16px;
+}
+
+.approve-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.approve-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.approve-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+}
+
+.approve-summary > div + div {
+  border-left: 1px solid var(--border);
+}
+
+.approve-summary-label {
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.approve-summary-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.approve-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface-alt);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.approve-check input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  accent-color: var(--ink);
+}
+
+.approve-sheet .decision-row {
+  margin-top: 0;
+}
+
+/* ==========================================================================
+   My listings: one card per trip, applicants first, even action grid
+   ========================================================================== */
+
+.listing-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 0 18px;
+}
+
+.listing-applicants {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.listing-applicants-alert {
+  border-color: var(--violet);
+  background: var(--violet-soft);
+}
+
+.listing-applicants-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--surface-alt);
+}
+
+.listing-applicants-alert .listing-applicants-icon {
+  background: var(--surface);
+  color: var(--violet);
+}
+
+.listing-applicants-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.listing-applicants-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.listing-applicants-text strong {
+  font-size: 14px;
+}
+
+.listing-applicants-text span {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.listing-applicants > svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-faint);
+}
+
+.listing-applicants .pending-badge {
+  margin-left: 0;
+}
+
+.listing-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.listing-actions .ghost-btn {
+  height: 38px;
+  padding: 0 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* An odd one out at the end spans the row, so the grid never looks ragged. */
+.listing-actions > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
