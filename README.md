@@ -1,5 +1,5 @@
 # OGod
-hello people
+hello travelers
 
 A guided-travel marketplace. Travelers sign up, browse trips and book seats or join free ones; anyone can post a trip with no fee and no approval step, and is the guide on the trips they post; admins run the platform from a separate console.
 
