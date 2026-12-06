@@ -6,6 +6,10 @@ import { TRIP_CATEGORIES } from '../../data/categories.js'
 import { FILTERS } from '../Home.jsx'
 import { SearchIcon, ShieldIcon, CheckIcon, CompassIcon } from '../icons.jsx'
 import WebTripCard from './WebTripCard.jsx'
+import CityRail, { useTripCities } from '../CityRail.jsx'
+
+/** Trips shown at first (three rows of four), and how many more each "See more" adds. */
+const GRID_PAGE_SIZE = 12
 
 const STEPS = [
   {
@@ -43,7 +47,10 @@ export default function WebBrowse({ user, onSignIn, onMessageAuthor }) {
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
+  const [city, setCity] = useState('')
   const [filters, setFilters] = useState({})
+  const [visibleCount, setVisibleCount] = useState(GRID_PAGE_SIZE)
+  const [cities, reloadCities] = useTripCities()
   const [trips, setTrips] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -55,18 +62,22 @@ export default function WebBrowse({ user, onSignIn, onMessageAuthor }) {
     let cancelled = false
     setLoading(true)
     api
-      .listTrips({ q: search, category, ...filters })
+      .listTrips({ q: search, city, category, ...filters })
       .then(({ trips: rows }) => {
         if (cancelled) return
         setTrips(rows)
         setError('')
+        // Only the unfiltered list refreshes the city row, so picking one doesn't empty it.
+        if (!search && !city && !category && Object.keys(filters).length === 0) reloadCities()
       })
       .catch((err) => !cancelled && setError(err.message))
       .finally(() => !cancelled && setLoading(false))
+    // A new search or filter starts from the first page again.
+    setVisibleCount(GRID_PAGE_SIZE)
     return () => {
       cancelled = true
     }
-  }, [search, category, filters])
+  }, [search, city, category, filters, reloadCities])
 
   function setFilter(key, value) {
     setFilters((prev) => {
@@ -77,14 +88,20 @@ export default function WebBrowse({ user, onSignIn, onMessageAuthor }) {
     })
   }
 
-  const filtered = Boolean(search || category || Object.keys(filters).length)
+  const filtered = Boolean(search || city || category || Object.keys(filters).length)
+  const visibleTrips = shuffledTrips.slice(0, visibleCount)
 
   function clearAll() {
     setQuery('')
     setSearch('')
+    setCity('')
     setCategory('')
     setFilters({})
   }
+
+  const heading = search
+    ? `Trips matching “${search}”`
+    : [category || (city ? 'Trips' : 'All trips'), city && `in ${city}`].filter(Boolean).join(' ')
 
   return (
     <>
@@ -122,6 +139,18 @@ export default function WebBrowse({ user, onSignIn, onMessageAuthor }) {
       </section>
 
       <section className="web-container web-section" id="trips">
+        {cities.length > 0 && (
+          <div className="web-cities">
+            <h2 className="web-cities-title">Explore by city</h2>
+            <CityRail
+              className="web-city-rail"
+              cities={cities}
+              selected={city}
+              onSelect={(name) => setCity(name ?? '')}
+            />
+          </div>
+        )}
+
         <div className="web-categories" role="group" aria-label="Trip categories">
           <button
             type="button"
@@ -168,7 +197,7 @@ export default function WebBrowse({ user, onSignIn, onMessageAuthor }) {
         </div>
 
         <div className="web-results-head">
-          <h2>{search ? `Trips matching “${search}”` : category || 'All trips'}</h2>
+          <h2>{heading}</h2>
           {!loading && <span className="web-faint">{trips.length} {trips.length === 1 ? 'trip' : 'trips'}</span>}
         </div>
 
@@ -190,11 +219,27 @@ export default function WebBrowse({ user, onSignIn, onMessageAuthor }) {
             )}
           </div>
         ) : (
-          <div className="web-grid">
-            {shuffledTrips.map((trip) => (
-              <WebTripCard key={trip.id} trip={trip} />
-            ))}
-          </div>
+          <>
+            <div className="web-grid">
+              {visibleTrips.map((trip) => (
+                <WebTripCard key={trip.id} trip={trip} />
+              ))}
+            </div>
+            {visibleTrips.length < shuffledTrips.length && (
+              <div className="web-more">
+                <button
+                  type="button"
+                  className="web-btn-ghost"
+                  onClick={() => setVisibleCount((count) => count + GRID_PAGE_SIZE)}
+                >
+                  See more trips
+                </button>
+                <span className="web-faint">
+                  Showing {visibleTrips.length} of {shuffledTrips.length}
+                </span>
+              </div>
+            )}
+          </>
         )}
       </section>
 

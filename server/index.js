@@ -9,6 +9,8 @@ import bookingRoutes from './routes/bookings.js'
 import blogRoutes from './routes/blogs.js'
 import messageRoutes from './routes/messages.js'
 import wishlistRoutes from './routes/wishlist.js'
+import peopleRoutes from './routes/people.js'
+import announcementRoutes, { adminAnnouncementRoutes } from './routes/announcements.js'
 
 const app = express()
 const PORT = Number(process.env.PORT ?? 4000)
@@ -34,12 +36,16 @@ app.use(express.json({ limit: '1mb' }))
 app.get('/api/health', (_req, res) => res.json({ ok: true }))
 
 app.use('/api/auth', authRoutes)
+// Before the general admin router, which would otherwise answer these with a 404.
+app.use('/api/admin/announcements', adminAnnouncementRoutes)
 app.use('/api/admin', adminRoutes)
 app.use('/api/trips', tripRoutes)
 app.use('/api/bookings', bookingRoutes)
 app.use('/api/blogs', blogRoutes)
 app.use('/api/messages', messageRoutes)
 app.use('/api/wishlist', wishlistRoutes)
+app.use('/api/people', peopleRoutes)
+app.use('/api/announcements', announcementRoutes)
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }))
 

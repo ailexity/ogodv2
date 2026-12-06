@@ -13,6 +13,8 @@ export function parseRoute(hash) {
     return { name: 'checkout', tripId: Number(match[1]), travelers: Number(params.get('n')) || 1 }
   }
   if ((match = path.match(/^\/trips\/(\d+)$/))) return { name: 'trip', tripId: Number(match[1]) }
+  if ((match = path.match(/^\/people\/(\d+)$/))) return { name: 'person', personId: Number(match[1]) }
+  if (path === '/companions') return { name: 'companions' }
   if (path === '/my-trips') return { name: 'my-trips' }
   return { name: 'browse' }
 }

@@ -8,11 +8,20 @@ import Home from './components/Home.jsx'
 import Welcome from './components/Welcome.jsx'
 import AdminApp from './components/admin/AdminApp.jsx'
 import WebSite from './components/web/WebSite.jsx'
+import AnnouncementPopup from './components/Announcements.jsx'
 import { rememberReturnTo, takeReturnTo } from './components/web/route.js'
 import { ChevronLeftIcon } from './components/icons.jsx'
 import { useMediaQuery } from './hooks/useMediaQuery.js'
 import { BACK_LEVEL, useBackLayer, useBackNavigation } from './hooks/useBackLayer.js'
-import { api, getToken, setSessionExpiredHandler, setToken } from './api/client.js'
+import {
+  api,
+  borrowSession,
+  isRemembered,
+  setSessionExpiredHandler,
+  setSignedOutElsewhereHandler,
+  setToken,
+  signOut,
+} from './api/client.js'
 
 /**
  * Emailed links land on `/?verify=<token>` or `/?reset=<token>`. Read the token
@@ -44,6 +53,9 @@ export default function App() {
   const [pendingEmail, setPendingEmail] = useState({ address: '', reason: 'registered' })
   const [notice, setNotice] = useState(null)
   const [booting, setBooting] = useState(true)
+  // Set when the stored session couldn't be checked (API unreachable), so the
+  // session is kept and the boot screen offers a retry instead of signing out.
+  const [bootError, setBootError] = useState('')
   // Only a fresh sign-in shows the welcome board; restoring a stored session
   // on reload drops straight into the app.
   const [showWelcome, setShowWelcome] = useState(false)
@@ -69,23 +81,44 @@ export default function App() {
     if (link?.kind === 'verify') {
       verification ??= api.verifyEmail(link.token)
       verification
-        .then((result) => handleAuthenticated(result))
+        .then((result) => handleAuthenticated(result, { remember: true }))
         .catch((err) => setNotice({ tone: 'error', text: err.message }))
         .finally(() => setBooting(false))
       return
     }
 
     // A reset link always shows the reset form, even if this browser has a session.
-    if (link?.kind === 'reset' || !getToken()) {
+    if (link?.kind === 'reset') {
       setBooting(false)
       return
     }
 
-    api
-      .me()
-      .then(({ user: current }) => setUser(current))
-      .catch(() => setToken(null))
-      .finally(() => setBooting(false))
+    restoreSession()
+  }, [])
+
+  /** Signs back in with the stored session, or one another open tab shares. */
+  const restoreSession = useCallback(async () => {
+    setBootError('')
+    if (!(await borrowSession())) {
+      setBooting(false)
+      return
+    }
+    try {
+      const { user: current, token: renewed } = await api.me()
+      // A remembered session is renewed while it is in use.
+      if (renewed) setToken(renewed, { remember: isRemembered() })
+      setUser(current)
+      setBooting(false)
+    } catch (err) {
+      // Only the server saying no ends the session. A network error or a server
+      // that is still starting up must not sign a remembered user out.
+      if (err.status === 401 || err.status === 403) {
+        setToken(null)
+        setBooting(false)
+      } else {
+        setBootError(err.message)
+      }
+    }
   }, [])
 
   // Without this, an expired or revoked token leaves the app on screen with
@@ -99,12 +132,19 @@ export default function App() {
       setSiteMode(false)
       setNotice({ tone: 'error', text: message ?? 'Your session has ended, please sign in again' })
     })
+    // Signing out in one tab signs out the others.
+    setSignedOutElsewhereHandler(() => {
+      setUser(null)
+      setShowWelcome(false)
+      setAuthView('login')
+      setSiteMode(true)
+    })
   }, [])
 
   useBackNavigation()
 
   const handleLogout = useCallback(() => {
-    setToken(null)
+    signOut()
     setUser(null)
     setShowWelcome(false)
     setAuthView('login')
@@ -151,6 +191,14 @@ export default function App() {
           <span className="brand-mark">O</span>
           <span className="brand-name">OGod</span>
         </div>
+        {bootError && (
+          <div className="boot-error" role="alert">
+            <p className="form-error">{bootError}</p>
+            <button type="button" className="submit" onClick={restoreSession}>
+              Try again
+            </button>
+          </div>
+        )}
       </div>
     )
   }
@@ -160,8 +208,18 @@ export default function App() {
     return <AdminApp user={user} onLogout={handleLogout} />
   }
 
+  // The admin's pop-ups wait for the welcome board and the first-run tour to finish.
+  const popup = (
+    <AnnouncementPopup
+      signedIn={Boolean(user)}
+      paused={Boolean(user && !user.tourCompleted) || (showWelcome && !isDesktop)}
+    />
+  )
+
   if (isDesktop && siteMode && authView !== 'reset') {
     return (
+      <>
+      {popup}
       <WebSite
         user={user}
         onSignIn={requireAuth}
@@ -171,6 +229,7 @@ export default function App() {
         }}
         onLogout={handleLogout}
       />
+      </>
     )
   }
 
@@ -188,6 +247,7 @@ export default function App() {
           startCreating={createOnOpen}
         />
         {showWelcome && !isDesktop && <Welcome user={user} onDismiss={() => setShowWelcome(false)} />}
+        {popup}
         {isDesktop && (
           <button type="button" className="web-app-back" onClick={() => setSiteMode(true)}>
             <ChevronLeftIcon /> Back to website
@@ -200,7 +260,12 @@ export default function App() {
   // Phones: signed-out visitors browse first and sign in when they book, vote,
   // message or post.
   if (!user && siteMode && authView !== 'reset') {
-    return <Home key="visitor" user={null} onUserChange={setUser} onLogout={handleLogout} onSignIn={requireAuth} />
+    return (
+      <>
+        <Home key="visitor" user={null} onUserChange={setUser} onLogout={handleLogout} onSignIn={requireAuth} />
+        {popup}
+      </>
+    )
   }
 
   return (

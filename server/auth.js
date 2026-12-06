@@ -23,10 +23,31 @@ const SECRET = loadSecret()
 
 export function signToken(user, { remember = false } = {}) {
   return jwt.sign(
-    { sub: user.id, email: user.email, role: user.role, ver: user.token_version ?? 0 },
+    {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      ver: user.token_version ?? 0,
+      // Marks a "Remember me" session, so it can be renewed while it's in use.
+      ...(remember ? { rem: 1 } : {}),
+    },
     SECRET,
     { expiresIn: remember ? TOKEN_TTL.remember : TOKEN_TTL.session },
   )
+}
+
+/** How old a remembered token gets before /me hands out a fresh 30-day one. */
+const RENEW_AFTER_SECONDS = 24 * 60 * 60
+
+/**
+ * A remembered session slides: someone who opens the app at least once a month
+ * stays signed in, rather than being signed out 30 days after they ticked the box.
+ */
+export function renewedToken(req) {
+  const payload = req.tokenPayload
+  if (!payload?.rem || !payload.iat) return null
+  if (Date.now() / 1000 - payload.iat < RENEW_AFTER_SECONDS) return null
+  return signToken(req.user, { remember: true })
 }
 
 /** A token minted before the user's last password change no longer counts. */
@@ -54,6 +75,7 @@ export function publicUser(row) {
     hasPassword: Boolean(row.password_hash),
     googleLinked: Boolean(row.google_id),
     tourCompleted: Boolean(row.tour_completed_at),
+    companionVisible: Boolean(row.companion_visible),
   }
 }
 
@@ -77,6 +99,7 @@ export function authenticate(req, res, next) {
   if (row.disabled) return res.status(403).json({ error: 'This account has been disabled' })
 
   req.user = row
+  req.tokenPayload = payload
   next()
 }
 

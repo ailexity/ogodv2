@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { api } from '../../api/client.js'
 import { BOOKING_STATUS } from '../../data/categories.js'
 import { RatingBadge, TripCover, formatMoney, getInitials } from '../TripDetail.jsx'
-import { CheckIcon, ChevronLeftIcon, CloseIcon, HeartIcon, MessageIcon } from '../icons.jsx'
+import { CheckIcon, ChevronLeftIcon, CloseIcon, HeartIcon, MessageIcon, ShareIcon } from '../icons.jsx'
+import { shareTrip } from '../share.js'
 import PriceSummary, { useQuote } from './PriceSummary.jsx'
 import { formatDays, navigate } from './route.js'
 import { cancelBookingWithConfirm } from '../cancelBooking.js'
@@ -103,6 +104,10 @@ export default function WebTripPage({ tripId, user, onMessageGuide, onSignIn }) 
             <HeartIcon filled={saved} />
             {saved ? 'Saved' : 'Save'}
           </button>
+          <button type="button" className="web-save" onClick={() => shareTrip(trip)}>
+            <ShareIcon />
+            Share
+          </button>
           {trip.startDate && <span className="web-countdown">{tripCountdown(trip, now)}</span>}
           <RatingBadge rating={trip.rating} />
           {trip.reviewCount > 0 && <span className="web-faint">{trip.reviewCount} reviews</span>}
@@ -128,7 +133,7 @@ export default function WebTripPage({ tripId, user, onMessageGuide, onSignIn }) 
             <span className="web-avatar web-avatar-lg">{getInitials(trip.guide.name)}</span>
             <div>
               <p className="web-guide-name">
-                Hosted by {trip.guide.name}
+                Hosted by <a href={`#/people/${trip.guide.id}`}>{trip.guide.name}</a>
               </p>
               <p className="web-faint">
                 {trip.guide.id === user?.id ? 'You’re the guide on this trip' : 'Trip guide'}

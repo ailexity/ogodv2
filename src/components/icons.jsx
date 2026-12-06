@@ -321,3 +321,31 @@ export function FoodIcon() {
     </svg>
   )
 }
+
+export function ShareIcon() {
+  return (
+    <svg {...stroke}>
+      <path d="M12 3v12M7 8l5-5 5 5" />
+      <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+    </svg>
+  )
+}
+
+export function UsersIcon() {
+  return (
+    <svg {...stroke}>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.2a6.5 6.5 0 0 1 3.5 5.8" />
+    </svg>
+  )
+}
+
+export function MegaphoneIcon() {
+  return (
+    <svg {...stroke}>
+      <path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1Z" />
+      <path d="M17 8.5a5 5 0 0 1 0 7" />
+    </svg>
+  )
+}

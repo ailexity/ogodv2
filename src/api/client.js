@@ -17,6 +17,64 @@ export function setToken(token, { remember = false } = {}) {
   if (token) (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token)
 }
 
+/*
+ * sessionStorage belongs to one tab, so without help a session saved without
+ * "Remember me" would be missing from every new tab (a trip opened in a new tab
+ * would show you signed out). Open tabs pass the session along on request, and
+ * signing out in one tab signs out the rest. Same-origin only, like the storage.
+ */
+const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('ogod-auth') : null
+let onSignedOutElsewhere = () => {}
+
+channel?.addEventListener('message', ({ data }) => {
+  if (data?.type === 'need-session') {
+    const token = sessionStorage.getItem(TOKEN_KEY)
+    if (token) channel.postMessage({ type: 'session', token })
+  } else if (data?.type === 'signed-out') {
+    setToken(null)
+    onSignedOutElsewhere()
+  }
+})
+
+/** Called when another tab signs out, so this one can return to signed-out too. */
+export function setSignedOutElsewhereHandler(handler) {
+  onSignedOutElsewhere = handler
+}
+
+/**
+ * The stored session, or one borrowed from another open tab when this tab has
+ * none of its own. Resolves to null when nobody is signed in.
+ */
+export function borrowSession(timeoutMs = 300) {
+  const own = getToken()
+  if (own || !channel) return Promise.resolve(own)
+
+  return new Promise((resolve) => {
+    let settled = false
+    function finish(token) {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      channel.removeEventListener('message', listen)
+      // Still a session-only token: it ends when the browser does.
+      if (token && !getToken()) sessionStorage.setItem(TOKEN_KEY, token)
+      resolve(getToken())
+    }
+    function listen({ data }) {
+      if (data?.type === 'session' && typeof data.token === 'string') finish(data.token)
+    }
+    channel.addEventListener('message', listen)
+    const timer = setTimeout(() => finish(null), timeoutMs)
+    channel.postMessage({ type: 'need-session' })
+  })
+}
+
+/** Signs out here and in every other open tab. */
+export function signOut() {
+  setToken(null)
+  channel?.postMessage({ type: 'signed-out' })
+}
+
 let onSessionExpired = () => {}
 
 /** Called when the server rejects the stored session, so the app can return to sign-in. */
@@ -134,6 +192,24 @@ export const api = {
   enableUser: (id) => request('POST', `/admin/users/${id}/enable`),
   deleteUser: (id) => request('DELETE', `/admin/users/${id}`),
 
+  setCompanionVisible: (visible) => request('PUT', '/auth/me/companion', { body: { visible } }),
+  searchPeople: (filters = {}) => {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== null && value !== undefined && value !== '') params.set(key, value)
+    }
+    const query = params.toString()
+    return request('GET', `/people${query ? `?${query}` : ''}`)
+  },
+  getPerson: (id) => request('GET', `/people/${id}`),
+
+  announcements: () => request('GET', '/announcements'),
+  adminAnnouncements: () => request('GET', '/admin/announcements'),
+  createAnnouncement: (data) => request('POST', '/admin/announcements', { body: data }),
+  updateAnnouncement: (id, data) => request('PATCH', `/admin/announcements/${id}`, { body: data }),
+  deleteAnnouncement: (id) => request('DELETE', `/admin/announcements/${id}`),
+
+  tripCities: () => request('GET', '/trips/cities'),
   listTrips: (filters = {}) => {
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(filters)) {

@@ -5,6 +5,7 @@ import WebBrowse from './WebBrowse.jsx'
 import WebTripPage from './WebTripPage.jsx'
 import WebCheckout from './WebCheckout.jsx'
 import WebMyTrips from './WebMyTrips.jsx'
+import { WebCompanionsPage, WebPersonPage } from './WebPeople.jsx'
 import { ChatThread, MessagesInbox, useChatLauncher, useUnreadMessages } from '../Messages.jsx'
 import { MessageIcon } from '../icons.jsx'
 import './web.css'
@@ -22,6 +23,11 @@ export default function WebSite({ user, onSignIn, onOpenApp, onLogout }) {
   function messageGuide(trip) {
     if (!user) onSignIn('login')
     else chat.openChatWith(trip.guide.id, trip.id)
+  }
+
+  function messagePerson(personId, tripId) {
+    if (!user) onSignIn('login')
+    else chat.openChatWith(personId, tripId)
   }
 
   function messageAuthor(blog) {
@@ -70,6 +76,10 @@ export default function WebSite({ user, onSignIn, onOpenApp, onLogout }) {
           />
         )}
         {route.name === 'my-trips' && user && <WebMyTrips />}
+        {route.name === 'person' && (
+          <WebPersonPage key={route.personId} personId={route.personId} user={user} onMessage={messagePerson} />
+        )}
+        {route.name === 'companions' && <WebCompanionsPage />}
       </main>
 
       {(chat.inboxOpen || chat.chatId) && (
@@ -144,6 +154,9 @@ function WebNav({ user, route, unread, onOpenMessages, onSignIn, onOpenApp, onLo
         <nav className="web-nav-links">
           <a href="#/" className={route.name === 'browse' ? 'active' : ''}>
             Explore trips
+          </a>
+          <a href="#/companions" className={route.name === 'companions' || route.name === 'person' ? 'active' : ''}>
+            Travel companions
           </a>
           {user && (
             <a href="#/my-trips" className={route.name === 'my-trips' ? 'active' : ''}>

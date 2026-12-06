@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import AdminAnnouncements from './AdminAnnouncements.jsx'
 import AdminBlogs from './AdminBlogs.jsx'
 import AdminGuides from './AdminGuides.jsx'
 import AdminOverview from './AdminOverview.jsx'
@@ -12,6 +13,7 @@ const SECTIONS = [
   { key: 'guides', label: 'Guides' },
   { key: 'people', label: 'People' },
   { key: 'blogs', label: 'Stories' },
+  { key: 'popups', label: 'Pop-ups' },
   { key: 'settings', label: 'Settings' },
 ]
 
@@ -65,6 +67,7 @@ export default function AdminApp({ user, onLogout }) {
         {section === 'guides' && <AdminGuides />}
         {section === 'people' && <AdminPeople currentUserId={user.id} />}
         {section === 'blogs' && <AdminBlogs />}
+        {section === 'popups' && <AdminAnnouncements />}
         {section === 'settings' && <AdminSettings user={user} />}
       </main>
     </div>

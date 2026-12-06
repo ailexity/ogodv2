@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client.js'
 import { TRIP_STATUS, categoryImage } from '../data/categories.js'
 import { useBackLayer } from '../hooks/useBackLayer.js'
-import { ChevronLeftIcon, HeartIcon, MessageIcon, StarIcon } from './icons.jsx'
+import { ChevronLeftIcon, HeartIcon, MessageIcon, ShareIcon, StarIcon } from './icons.jsx'
+import { shareTrip } from './share.js'
 import {
   beforeTripStarts,
   canBookNow,
@@ -218,6 +219,7 @@ export default function TripDetail({
   saved = false,
   onToggleSave,
   showStatus,
+  onViewProfile,
 }) {
   const now = useNow()
   const bodyRef = useRef(null)
@@ -255,19 +257,24 @@ export default function TripDetail({
           <ChevronLeftIcon />
         </button>
         <h2 className="edit-header-title">Trip details</h2>
-        {onToggleSave ? (
-          <button
-            type="button"
-            className={`edit-icon-btn save-btn${saved ? ' save-btn-on' : ''}`}
-            onClick={() => onToggleSave(trip)}
-            aria-pressed={saved}
-            aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'}
-          >
-            <HeartIcon filled={saved} />
+        <div className="edit-header-actions">
+          <button type="button" className="edit-icon-btn" onClick={() => shareTrip(trip)} aria-label="Share trip">
+            <ShareIcon />
           </button>
-        ) : (
-          <span className="edit-header-spacer" />
-        )}
+          {onToggleSave ? (
+            <button
+              type="button"
+              className={`edit-icon-btn save-btn${saved ? ' save-btn-on' : ''}`}
+              onClick={() => onToggleSave(trip)}
+              aria-pressed={saved}
+              aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'}
+            >
+              <HeartIcon filled={saved} />
+            </button>
+          ) : (
+            null
+          )}
+        </div>
       </header>
 
       <div className="edit-body trip-detail-body" ref={bodyRef}>
@@ -301,16 +308,23 @@ export default function TripDetail({
         </div>
 
         <div className="trip-detail-author">
-          <span className="profile-avatar trip-detail-avatar">{getInitials(trip.guide.name)}</span>
-          <div>
-            <p className="trip-detail-author-name">
-              {trip.guide.name}
-            </p>
-            <p className="trip-detail-author-label">
-              {trip.guide.id === user?.id ? 'You’re the guide on this trip' : 'Trip guide'}
-              {trip.reviewCount > 0 && ` · ${trip.reviewCount} reviews`}
-            </p>
-          </div>
+          <button
+            type="button"
+            className="trip-detail-author-link"
+            onClick={() => onViewProfile?.(trip.guide.id)}
+            disabled={!onViewProfile}
+            aria-label={`See ${trip.guide.name}’s profile`}
+          >
+            <span className="profile-avatar trip-detail-avatar">{getInitials(trip.guide.name)}</span>
+            <span>
+              <span className="trip-detail-author-name">{trip.guide.name}</span>
+              <span className="trip-detail-author-label">
+                {trip.guide.id === user?.id ? 'You’re the guide on this trip' : 'Trip guide'}
+                {trip.reviewCount > 0 && ` · ${trip.reviewCount} reviews`}
+                {onViewProfile && ' · See profile'}
+              </span>
+            </span>
+          </button>
           {onMessageGuide && trip.guide.id !== user?.id && (
             <button
               type="button"
